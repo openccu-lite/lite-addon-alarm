@@ -403,7 +403,9 @@ func TestReaderSystemDown(t *testing.T) {
 	time.Sleep(60 * time.Millisecond)
 	sys.Break(false)
 	r.wait("interface HmIP-RF up")
-	if logs := r.logs.all(); len(logs) != 2 {
+	// (one line for each outage; one more when the system stopped answering in the middle of a
+	// reading, which then fails at another question)
+	if logs := r.logs.all(); len(logs) < 2 || len(logs) > 4 {
 		t.Errorf("the log of two outages: %q", logs)
 	}
 }
@@ -488,6 +490,7 @@ func TestReaderAreas(t *testing.T) {
 	r.round(2)
 	r.wait("sensor " + harness.Safe + " {0 CLOSED}")
 	r.reader.SetAreas(nil)
+	eventually(t, "the stream is closed", func() bool { return sys.Lite.Streams() == 0 })
 	sys.Report(harness.Door, 1)
 	time.Sleep(50 * time.Millisecond)
 	if r.told.has("sensor " + harness.Door + " {1 OPEN}") {

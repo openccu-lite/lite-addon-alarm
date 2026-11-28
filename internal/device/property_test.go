@@ -156,7 +156,12 @@ func history(t *testing.T, seed int64) {
 	for _, s := range sensors {
 		sys.Report(s.dp, s.off)
 	}
-	eventually(t, "the last reports arrived", func() bool { return !b.sensor(harness.Safe).Active && len(b.view().InterfacesDown) == 0 })
+	// the reports reach the engine in their order, some time later: one that changes something
+	// to see, sent last, says when all before it have arrived
+	for _, v := range []bool{!b.sensor(harness.Motion).Active, false} {
+		sys.Report(harness.Motion, v)
+		eventually(t, "the last reports arrived", func() bool { return b.sensor(harness.Motion).Active == v && len(b.view().InterfacesDown) == 0 })
+	}
 	if err := b.eng.Disarm("haus", harness.User); err != nil {
 		t.Fatal(err)
 	}

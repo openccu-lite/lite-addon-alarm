@@ -407,15 +407,20 @@ func (o *Outputs) exec(l *line, it *item, out *model.Output) {
 		o.logf("%s: %v", it.cmd, err)
 	}
 	results := o.results
+	o.inflight++ // the result is still to be told
 	o.pump(l)
-	o.idle.Broadcast()
 	o.mu.Unlock()
 	if err == nil {
 		err = warn
 	}
+	// (without the lock: the engine may give the next command while it takes the result)
 	if results != nil {
 		results.OutputResult(channel, err)
 	}
+	o.mu.Lock()
+	o.inflight--
+	o.idle.Broadcast()
+	o.mu.Unlock()
 }
 
 // again decides whether a command that failed is tried once more. The lock is held.
@@ -507,7 +512,8 @@ func (o *Outputs) Waiting() []engine.Command {
 	return out
 }
 
-// Settle waits until no command is on its way (commands may still wait for their time).
+// Settle waits until no command is on its way and every result was told (commands may still
+// wait for their time).
 func (o *Outputs) Settle() {
 	o.mu.Lock()
 	defer o.mu.Unlock()
