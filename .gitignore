@@ -1,0 +1,6 @@
+/dist/
+/build/
+# the build fills bin/; the icons are tracked
+/addon/alarm/bin/
+/addon/alarm/versions
+/addon/alarm/var/
