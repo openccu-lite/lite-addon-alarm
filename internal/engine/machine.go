@@ -335,13 +335,15 @@ func (m *machine) unclean(s *model.Sensor, level model.Level) Reason {
 }
 
 // blockers lists the sensors that keep the area from arming at the level. A sensor that may be
-// open does not block by being open.
+// open does not block by being open, and neither does a motion detector by still reporting
+// motion - whoever arms from inside stands in front of one, and a detector holds its report for
+// a while: both are watched from the moment they are in order.
 func (m *machine) blockers(level model.Level) []Blocker {
 	var out []Blocker
 	for i := range m.cfg.Sensors {
 		s := &m.cfg.Sensors[i]
 		r := m.unclean(s, level)
-		if r == "" || (r == ReasonOpen && s.MayBeOpen) {
+		if r == "" || (r == ReasonOpen && (s.MayBeOpen || s.Kind == model.KindMotion)) {
 			continue
 		}
 		out = append(out, Blocker{Datapoint: s.Datapoint.String(), Label: s.Label(), Reason: r})

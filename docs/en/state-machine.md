@@ -80,12 +80,15 @@ An area is **ready** for a level when no sensor blocks it. A sensor blocks when
   sensor of the area, whatever its levels;
 - it belongs to the level and is open, or no value of it is known yet (after a start).
 
-A sensor with `may_be_open` does not block by being open. Low battery never blocks; it is a warning.
+A sensor with `may_be_open` does not block by being open, and a motion detector does not block by
+still reporting motion (whoever arms from inside stands in front of one). Low battery never blocks; it
+is a warning.
 
 - **Bypassed** ("arm anyway"): the sensors that blocked at the arming. Neither they nor their
   devices' tamper contacts count until the next disarm.
 - **Waiting:** sensors that were not in order at the moment the area became armed - a window that
-  may be open, a door still open when the exit delay ended. They are named in the log and watched
+  may be open, a motion detector that still reports motion, a door still open when the exit delay
+  ended. They are named in the log and watched
   from the moment they are in order; then the log says so.
 
 An area never arms over an open sensor without naming it in the log.

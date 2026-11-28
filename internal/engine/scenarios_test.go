@@ -738,3 +738,48 @@ func TestInterfaceOfAnOutputAndPruning(t *testing.T) {
 		t.Fatalf("after the change: %+v", st)
 	}
 }
+
+// Whoever arms from the hallway stands in front of the motion detector, and a detector holds
+// its report for a while: motion does not block the arming. A detector that still reports
+// motion when the area becomes armed is named and watched from its next "no motion" on.
+func TestMotionDoesNotBlockArming(t *testing.T) {
+	w := house(t)
+	w.Sensor(harness.Motion, true)
+	if b := w.View(haus).Blockers[model.LevelFull]; len(b) != 0 {
+		t.Fatalf("motion blocks: %+v", b)
+	}
+	must(t, w.Engine.Arm(haus, model.LevelFull, false, harness.RPC))
+	want(t, w, "ARMING")
+	// gone before the exit delay ends: watched from the start
+	w.Sensor(harness.Motion, false)
+	w.Advance(30 * time.Second)
+	want(t, w, "ARMED_FULL")
+	if v := w.View(haus); len(v.Waiting) != 0 {
+		t.Fatalf("waiting: %v", v.Waiting)
+	}
+	w.Sensor(harness.Motion, true)
+	want(t, w, "TRIGGERED")
+	must(t, w.Engine.Disarm(haus, harness.User))
+	must(t, w.Engine.Acknowledge(haus, harness.User))
+
+	// still reporting at the end of the exit delay: named, and watched once it is over
+	must(t, w.Engine.Arm(haus, model.LevelFull, false, harness.User))
+	w.Advance(30 * time.Second)
+	want(t, w, "ARMED_FULL")
+	if v := w.View(haus); len(v.Waiting) != 1 || v.Waiting[0] != harness.Motion {
+		t.Fatalf("waiting: %v", v.Waiting)
+	}
+	w.Sensor(harness.Motion, false)
+	w.Sensor(harness.Motion, true)
+	want(t, w, "TRIGGERED")
+	// a detector without a value, or one that is unreachable, blocks like any sensor
+	w = harness.NewWorld(t, harness.House())
+	for _, s := range harness.House().Sensors {
+		if dp := s.Datapoint.String(); dp != harness.Motion {
+			w.Sensor(dp, false)
+		}
+	}
+	if b := w.View(haus).Blockers[model.LevelFull]; len(b) != 1 || b[0].Reason != engine.ReasonUnknown {
+		t.Fatalf("a detector without a value: %+v", b)
+	}
+}

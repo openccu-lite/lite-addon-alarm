@@ -212,7 +212,7 @@ func neverArmedOverAnUnlistedOpenSensor(s *seen) (bad []string) {
 	if strings.HasPrefix(s.act, "arm ") && s.err == nil && s.before.Mode == engine.ModeDisarmed {
 		for _, sv := range v.Sensors {
 			cfg := s.area.Sensor(sv.Datapoint)
-			if cfg.IsAlways() || !cfg.InLevel(v.Level) || cfg.MayBeOpen {
+			if cfg.IsAlways() || !cfg.InLevel(v.Level) || cfg.MayBeOpen || cfg.Kind == model.KindMotion {
 				continue
 			}
 			if (sv.Active || !sv.Known) && !sv.Bypassed {

@@ -80,13 +80,15 @@ Ein Bereich ist für eine Stufe **bereit**, wenn kein Melder blockiert. Ein Meld
   Sabotagekontakt offen ist - das gilt für jeden Melder des Bereichs, gleich in welcher Stufe;
 - er zur Stufe gehört und offen ist, oder noch kein Wert von ihm bekannt ist (nach einem Start).
 
-Ein Melder mit `may_be_open` blockiert nicht, weil er offen ist. Eine schwache Batterie blockiert nie;
-sie ist eine Warnung.
+Ein Melder mit `may_be_open` blockiert nicht, weil er offen ist, und ein Bewegungsmelder nicht, weil er
+noch Bewegung meldet (wer von innen scharf schaltet, steht vor einem). Eine schwache Batterie blockiert
+nie; sie ist eine Warnung.
 
 - **Ausgeblendet** ("Trotzdem scharf schalten"): die Melder, die beim Scharfschalten blockiert haben.
   Weder sie noch die Sabotagekontakte ihrer Geräte zählen bis zum nächsten Unscharfschalten.
 - **Wartend:** Melder, die in dem Moment nicht in Ordnung waren, in dem der Bereich scharf wurde - ein
-  Fenster, das offen sein darf; eine Tür, die am Ende der Ausgangsverzögerung noch offen war. Sie
+  Fenster, das offen sein darf; ein Bewegungsmelder, der noch Bewegung meldet; eine Tür, die am Ende der
+  Ausgangsverzögerung noch offen war. Sie
   stehen im Protokoll und werden überwacht, sobald sie in Ordnung sind; dann steht auch das im
   Protokoll.
 

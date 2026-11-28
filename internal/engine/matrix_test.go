@@ -490,7 +490,7 @@ func blockersNow(c *cell, level model.Level) []engine.Blocker {
 	var out []engine.Blocker
 	for _, s := range c.after.Sensors {
 		cfg := c.area.Sensor(s.Datapoint)
-		if cfg.IsAlways() || !cfg.InLevel(level) || cfg.MayBeOpen {
+		if cfg.IsAlways() || !cfg.InLevel(level) || cfg.MayBeOpen || cfg.Kind == model.KindMotion {
 			continue
 		}
 		if !s.Known || s.Active {
