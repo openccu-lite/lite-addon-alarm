@@ -1,0 +1,135 @@
+package engine
+
+import (
+	"sort"
+	"time"
+
+	"github.com/openccu-lite/lite-addon-alarm/internal/model"
+)
+
+// View is an area as the page and the interface show it: a copy, safe to keep.
+type View struct {
+	Key    string
+	Name   string
+	Status Status
+	Mode   Mode
+	// Level is the armed level; empty while disarmed.
+	Level model.Level
+	// Deadline is when the running exit or entry delay ends, Delay its whole length.
+	Deadline time.Time
+	Delay    time.Duration
+	// Blockers lists, per level, the sensors that keep the area from arming; none: ready.
+	Blockers map[model.Level][]Blocker
+	// Alarm is the alarm memory, nil when there is none.
+	Alarm *Memory
+	// Sounding and Lit say whether acoustic and optical outputs are on; Silenced that the
+	// running alarm was silenced. AlarmUntil is when the alarm duration ends, LightUntil
+	// when the lights go out.
+	Sounding   bool
+	Lit        bool
+	Silenced   bool
+	AlarmUntil time.Time
+	LightUntil time.Time
+	// Bypassed and Waiting list the sensors left out, by datapoint.
+	Bypassed []string
+	Waiting  []string
+	Sensors  []SensorView
+	Outputs  []OutputView
+	// InterfacesDown lists the interfaces of the area that are not connected.
+	InterfacesDown []string
+	// StateLost says the state that was kept could not be read at the start; Unsaved why the
+	// state or the log could not be written last time.
+	StateLost bool
+	Unsaved   string
+}
+
+// SensorView is a sensor's live state.
+type SensorView struct {
+	Datapoint string
+	Label     string
+	Kind      model.SensorKind
+	// Known says a value arrived since the start; Active that it counts as active.
+	Known  bool
+	Active bool
+	// LastActive is when the sensor last became active (since the start).
+	LastActive  time.Time
+	Tamper      bool
+	Unreachable bool
+	LowBattery  bool
+	Bypassed    bool
+	Waiting     bool
+}
+
+// OutputView is an output's live state.
+type OutputView struct {
+	Channel string
+	Label   string
+	Type    model.OutputType
+	// Acoustic and Optical say what the output is doing by the engine's reckoning.
+	Acoustic bool
+	Optical  bool
+	// Failed says why the last command for the output failed.
+	Failed      string
+	Unreachable bool
+	LowBattery  bool
+}
+
+func (m *machine) view(now time.Time) View {
+	now = now.UTC().Round(0)
+	m.now = now
+	st := m.st.clone()
+	v := View{
+		Key: m.cfg.Key, Name: m.cfg.Name, Status: m.status(now), Mode: st.Mode, Level: st.Level,
+		Deadline: st.Deadline, Alarm: st.Memory, Bypassed: st.Bypassed, Waiting: st.Waiting,
+		Blockers:  map[model.Level][]Blocker{},
+		StateLost: m.rt.lost, Unsaved: m.rt.unsavedState,
+	}
+	if v.Unsaved == "" {
+		v.Unsaved = m.rt.unsavedLog
+	}
+	switch st.Mode {
+	case ModeExitDelay:
+		v.Delay = m.cfg.ExitDelay.For(st.Level).Std()
+	case ModeEntryDelay:
+		v.Delay = m.cfg.EntryDelay.Std()
+	case ModeDisarmed, ModeArmed:
+	}
+	for _, l := range model.Levels {
+		if b := m.blockers(l); len(b) > 0 {
+			v.Blockers[l] = b
+		}
+	}
+	if e := st.Episode; e != nil {
+		v.Sounding, v.Lit, v.Silenced = e.Sounding, e.Lit, e.Silenced
+		v.AlarmUntil, v.LightUntil = e.SoundUntil, e.LightUntil
+	}
+	for i := range m.cfg.Sensors {
+		s := &m.cfg.Sensors[i]
+		dp := s.Datapoint.String()
+		dev := s.Datapoint.Device()
+		sv := SensorView{
+			Datapoint: dp, Label: s.Label(), Kind: s.Kind,
+			Tamper: m.cond(dev, CondTamper), Unreachable: m.cond(dev, CondUnreachable), LowBattery: m.cond(dev, CondLowBattery),
+			Bypassed: contains(st.Bypassed, dp), Waiting: contains(st.Waiting, dp),
+		}
+		if rt := m.rt.sensors[dp]; rt != nil {
+			sv.Known, sv.Active, sv.LastActive = rt.known, rt.active, rt.last
+		}
+		v.Sensors = append(v.Sensors, sv)
+	}
+	doing := m.desired()
+	for i := range m.cfg.Outputs {
+		o := &m.cfg.Outputs[i]
+		dev := model.DeviceOf(o.Channel)
+		d := doing[o.Channel]
+		v.Outputs = append(v.Outputs, OutputView{
+			Channel: o.Channel, Label: o.Label(), Type: o.Type, Acoustic: d.acoustic, Optical: d.optical,
+			Failed: m.rt.failed[o.Channel], Unreachable: m.cond(dev, CondUnreachable), LowBattery: m.cond(dev, CondLowBattery),
+		})
+	}
+	for name := range m.rt.down {
+		v.InterfacesDown = append(v.InterfacesDown, name)
+	}
+	sort.Strings(v.InterfacesDown)
+	return v
+}
