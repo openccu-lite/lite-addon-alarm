@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -317,5 +318,30 @@ func TestSystem(t *testing.T) {
 		if len(def.Channels) < 2 {
 			t.Errorf("%s has no channels", typ)
 		}
+	}
+}
+
+// The devices as an interface process lists them, their names in the metadata, and the routes
+// on a server of their own.
+func TestDevicesAndNames(t *testing.T) {
+	_, s, lite := newFake(t)
+	s.Add("HMIP-SWDO", "CON1")
+	s.Add("HM-Sec-SC", "OEQ1")
+	s.Name("HmIP-RF/CON1:1", "Haustür")
+	devs, err := lite.Devices(context.Background(), "HmIP-RF")
+	if err != nil || len(devs) != 3 || devs[0].Address != "CON1" || devs[0].Type != "HMIP-SWDO" || devs[0].Parent != "" || devs[2].Address != "CON1:1" || devs[2].Type != "SHUTTER_CONTACT" || devs[2].Parent != "CON1" {
+		t.Fatalf("listDevices: %+v %v", devs, err)
+	}
+	if classic, _ := lite.Devices(context.Background(), "BidCos-RF"); len(classic) != 3 || classic[0].Type != "HM-Sec-SC" {
+		t.Fatalf("the other interface: %+v", classic)
+	}
+	names, err := lite.Names(context.Background())
+	if err != nil || names.Name("HmIP-RF", "CON1:1") != "Haustür" {
+		t.Fatalf("names: %v", err)
+	}
+	rec := httptest.NewRecorder()
+	s.Handler().ServeHTTP(rec, httptest.NewRequest("GET", "/api/rpc/v1/interfaces", nil))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "HmIP-RF") {
+		t.Fatalf("the handler: %d %s", rec.Code, rec.Body)
 	}
 }

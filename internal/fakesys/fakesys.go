@@ -212,6 +212,13 @@ func (s *Server) Remove(device string) {
 	s.order = kept
 }
 
+// Name gives a device or a channel ("Interface/ADDRESS" or "Interface/ADDRESS:CH") its name in
+// the system's metadata.
+func (s *Server) Name(ref, name string) {
+	iface, address, _ := strings.Cut(ref, "/")
+	s.Lite.SetName(iface+"."+address, name)
+}
+
 // Set puts a value into the state store without an event: what the store has when the addon
 // starts. datapoint is "Interface/ADDRESS:CH/PARAMETER".
 func (s *Server) Set(datapoint string, value any) {
@@ -405,6 +412,10 @@ func writeJSON(w http.ResponseWriter, v any) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// Handler answers the fake system's routes, for a server on an address of its own (the page's
+// development and its tests run the daemon against cmd/fakesystem).
+func (s *Server) Handler() http.Handler { return s.handler() }
+
 func (s *Server) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/", s.Lite.Config.Handler)
@@ -510,6 +521,24 @@ func (s *Server) handler() http.Handler {
 // call answers one call to an interface process. The lock is held.
 func (s *Server) call(iface, method string, params []any) (any, string) {
 	switch method {
+	case "listDevices":
+		// the devices and their channels, as an interface process lists them
+		out := []map[string]any{}
+		seen := map[string]bool{}
+		for _, id := range s.order {
+			c := s.channels[id]
+			if c.iface != iface {
+				continue
+			}
+			parts := strings.Split(c.key, "/")
+			device, _, _ := strings.Cut(c.address, ":")
+			if !seen[device] {
+				seen[device] = true
+				out = append(out, map[string]any{"ADDRESS": device, "TYPE": parts[1], "PARENT": "", "FIRMWARE": parts[2]})
+			}
+			out = append(out, map[string]any{"ADDRESS": c.address, "TYPE": parts[4], "PARENT": device, "PARENT_TYPE": parts[1]})
+		}
+		return out, ""
 	case "listBidcosInterfaces":
 		d := s.duty[iface]
 		if d == nil {
