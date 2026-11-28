@@ -6,8 +6,9 @@ memory and the alarm log.
 
 [Deutsch](README.md)
 
-**In development.** Done: the model, the file format and the state machine with its tests. Still
-missing: the devices, the page, the lite-rpc interface. The addon cannot be put to use yet.
+**In development.** Done: the model, the file format, the state machine and the device integration,
+with their tests. Still missing: the page and the lite-rpc interface. The addon cannot be put to use
+yet.
 
 ## What it is and what it is not
 
@@ -26,6 +27,7 @@ running, and radio can be jammed.
 
 - [The file format](docs/en/file-format.md)
 - [The state machine](docs/en/state-machine.md)
+- [The devices](docs/en/devices.md): which sensors and outputs, what is sent to them, time limits
 
 ## Development
 
@@ -45,6 +47,12 @@ something (`internal/engine/matrix_test.go`, with `testdata/matrix.golden` to re
 state", "never armed over an open sensor that is not named" and "lite-rpc does not disarm without the
 switch" on random walks; a power cut at every single operation of writing the state file; `kill -9`
 on a writing process; fuzzing of every reader.
+
+The device integration's tests run against the devices' own descriptions and a simulated system
+(`internal/fakesys`: a siren that sounds for its duration, switches with an on-time, the state store,
+the event stream): every command on every kind of channel; a second, separate check that no write
+leaves without a time limit; random histories of commands, failing devices and a used-up duty cycle,
+after which every output that was told to stop is off.
 
 ## Licence
 

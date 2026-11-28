@@ -18,13 +18,17 @@
   },
   "runtime": {
     "daemon": true,
-    "needs": [],
+    "needs": ["rfd", "hmipserver"],
     "capabilities": [],
     "ports": [],
-    "api_scopes": [],
+    "api_scopes": ["rpc:operate"],
     "note": {
-      "de": "In Entwicklung: Modell und Zustandsautomat. Öffnet keinen Port, braucht kein Zusatzrecht und kontaktiert nichts.",
-      "en": "In development: the model and the state machine. Opens no port, needs no privilege and contacts nothing."
+      "de": "In Entwicklung: Zustandsautomat und Geräteanbindung, noch ohne Seite. Liest Melder und schaltet Signalgeber; öffnet keinen Port, braucht kein Zusatzrecht und kontaktiert nichts außerhalb des Systems.",
+      "en": "In development: the state machine and the device integration, no page yet. Reads sensors and switches outputs; opens no port, needs no privilege and contacts nothing outside the system."
+    },
+    "technical": {
+      "de": "Liest die Werte der Melder, die in Ihren Bereichen eingetragen sind, sowie Sabotagekontakt, Erreichbarkeit und Batteriezustand ihrer Geräte und den Duty Cycle der Funkmodule, und schaltet die eingetragenen Signalgeber: Sirenen, Lichter und Schalter, immer mit Zeitbegrenzung (rpc:operate). Startet nach den Schnittstellenprozessen. Öffnet keinen Port und kontaktiert nichts außerhalb des Systems.",
+      "en": "Reads the values of the sensors entered in your areas, the tamper contact, reachability and battery state of their devices and the radio modules' duty cycle, and switches the outputs entered there: sirens, lights and switches, always with a time limit (rpc:operate). Starts after the interface processes. Opens no port and contacts nothing outside the system."
     }
   }
 }

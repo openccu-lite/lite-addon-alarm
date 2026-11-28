@@ -1,12 +1,14 @@
 // alarm is the daemon of lite-addon-alarm: an alarm system for openccu-lite.
 //
-// This is the first phase: the model, the file format and the state machine. The daemon reads
-// the areas' files, resumes each area's state and keeps it, and writes what the outputs would
-// be told to its log; the device layer (sensor values in, output commands out through
-// lite-rpc), the page and the lite-rpc interface come in the next phases.
+// The daemon reads the areas' files, resumes each area's state and keeps it. Its device layer
+// reads the sensors' values and the devices' conditions from the system (lite-rpc: the state
+// store and the event stream) and sends the engine's commands to the outputs - sirens, lights,
+// switches - with the addon's own token. The page and the lite-rpc interface come in the next
+// phases.
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log"
@@ -15,7 +17,11 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/hobbyquaker/ccu-addon-kit/go/addonkit"
+	"github.com/hobbyquaker/ccu-addon-kit/go/litesource"
+
 	"github.com/openccu-lite/lite-addon-alarm/internal/clock"
+	"github.com/openccu-lite/lite-addon-alarm/internal/device"
 	"github.com/openccu-lite/lite-addon-alarm/internal/engine"
 	"github.com/openccu-lite/lite-addon-alarm/internal/repo"
 	"github.com/openccu-lite/lite-addon-alarm/internal/store"
@@ -23,11 +29,6 @@ import (
 
 // version is set by the build (-ldflags "-X main.version=…").
 var version = "dev"
-
-// logged is the outputs while there is no device layer: every command goes to the log.
-type logged struct{ logf func(string, ...any) }
-
-func (l logged) Send(c engine.Command) { l.logf("output (no device layer yet): %s: %s", c.Area, c) }
 
 func main() {
 	if err := run(os.Args[1:], make(chan os.Signal, 1)); err != nil {
@@ -40,6 +41,9 @@ func run(args []string, stop chan os.Signal) error {
 	fs := flag.NewFlagSet("alarm", flag.ContinueOnError)
 	confDir := fs.String("conf-dir", "/usr/local/etc/config/addons/alarm", "the data directory (tree/: the areas as files, with their history; state/: each area's state and log; mode 0700)")
 	fs.String("addon-dir", "/usr/local/addons/alarm", "the addon's directory")
+	id := fs.String("id", "alarm", "the addon id (its token file)")
+	system := fs.String("system", "http://127.0.0.1", "openccu-lite's URL")
+	tokenFile := fs.String("token-file", "", "a token file for the system's API (the addon's own token by default)")
 	check := fs.Bool("check", false, "read the areas' files, say what is wrong with them, and exit")
 	showVersion := fs.Bool("version", false, "print the version and exit")
 	if err := fs.Parse(args); err != nil {
@@ -91,11 +95,31 @@ func run(args []string, stop chan os.Signal) error {
 	if err != nil {
 		return err
 	}
-	eng, err := engine.New(clock.System{}, states, logged{logf}, areas)
+	// the system: the sensors' values and the devices' conditions come in from its state store
+	// and event stream, the commands for the outputs go out through lite-rpc
+	var token addonkit.TokenSource = addonkit.AddonToken(*id)
+	if *tokenFile != "" {
+		token = &addonkit.FileToken{Path: *tokenFile}
+	}
+	lite := litesource.New(*system, token)
+	lite.Log = logf
+	devices := device.New(clock.System{}, lite, logf)
+	devices.SetAreas(areas)
+	eng, err := engine.New(clock.System{}, states, devices, areas)
 	if err != nil {
 		return err
 	}
 	defer eng.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	fed := make(chan struct{})
+	go func() {
+		devices.Run(ctx, eng)
+		close(fed)
+	}()
+	defer func() {
+		cancel()
+		<-fed
+	}()
 	for _, v := range eng.Views() {
 		logf("%s: area %q is %s", version, v.Key, v.Status)
 	}
@@ -104,7 +128,7 @@ func run(args []string, stop chan os.Signal) error {
 			logf("area %q is %s", key, v.Status)
 		}
 	})
-	logf("%s: %d areas; no device layer yet (phase 1: model and state machine)", version, len(areas))
+	logf("%s: %d areas; the system is %s", version, len(areas), lite.Base())
 
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
 	<-stop

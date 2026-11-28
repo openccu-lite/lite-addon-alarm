@@ -4,12 +4,14 @@ package addonpkg
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"regexp"
 	"strings"
 	"testing"
 
+	"github.com/openccu-lite/lite-addon-alarm/internal/device"
 	"github.com/openccu-lite/lite-addon-alarm/internal/engine"
 	"github.com/openccu-lite/lite-addon-alarm/internal/model"
 )
@@ -91,7 +93,7 @@ func TestScripts(t *testing.T) {
 	}
 	// every fuzz target of the code is in the script that runs them
 	fuzz := read(t, "scripts/fuzz.sh")
-	for _, f := range []string{"internal/model/fuzz_test.go", "internal/engine/state_test.go", "internal/engine/properties_test.go"} {
+	for _, f := range []string{"internal/model/fuzz_test.go", "internal/engine/state_test.go", "internal/engine/properties_test.go", "internal/device/fuzz_test.go", "internal/device/walk_test.go"} {
 		for _, m := range regexp.MustCompile(`(?m)^func (Fuzz\w+)\(`).FindAllStringSubmatch(read(t, f), -1) {
 			if !strings.Contains(fuzz, ":"+m[1]) {
 				t.Errorf("scripts/fuzz.sh does not run %s", m[1])
@@ -110,7 +112,7 @@ var (
 // the example is a file the reader takes and the writer writes, every key, state and log event
 // they name exists, and every one that exists is named.
 func TestDocuments(t *testing.T) {
-	pairs := [][2]string{{"docs/de/dateiformat.md", "docs/en/file-format.md"}, {"docs/de/zustandsautomat.md", "docs/en/state-machine.md"}, {"README.md", "README.en.md"}}
+	pairs := [][2]string{{"docs/de/dateiformat.md", "docs/en/file-format.md"}, {"docs/de/zustandsautomat.md", "docs/en/state-machine.md"}, {"docs/de/geraete.md", "docs/en/devices.md"}, {"README.md", "README.en.md"}}
 	for _, p := range pairs {
 		de, en := read(t, p[0]), read(t, p[1])
 		if a, b := len(heading.FindAllString(de, -1)), len(heading.FindAllString(en, -1)); a != b || a == 0 {
@@ -189,6 +191,61 @@ func TestDocuments(t *testing.T) {
 				t.Errorf("%s does not explain the log event %s", f, ev)
 			}
 		}
+	}
+}
+
+// The document of the devices names what the device layer does, as the code has it: every
+// channel type that is a sensor, every datapoint an output is driven with, every tone's entries,
+// the defaults and the times.
+func TestDeviceDocuments(t *testing.T) {
+	for _, f := range []string{"docs/de/geraete.md", "docs/en/devices.md"} {
+		doc := read(t, f)
+		words := device.SensorChannelTypes()
+		words = append(words, device.ParamAcoustic, device.ParamOptical, device.ParamDurationUnit, device.ParamDurationValue,
+			device.ParamState, device.ParamLevel, device.ParamOnTime, device.AcousticOff, device.OpticalOff, device.DefaultTone, device.DefaultLight,
+			"SABOTAGE", "ERROR", "ERROR_SABOTAGE", "UNREACH", "LOW_BAT", "LOWBAT", "rpc:operate")
+		for _, tone := range device.Tones {
+			a, o := device.ToneEntries(tone)
+			words = append(words, a)
+			if o != "" {
+				words = append(words, o)
+			}
+		}
+		words = append(words, kinds(model.OutputTypes)...)
+		for _, w := range words {
+			if !strings.Contains(doc, "`"+w+"`") {
+				t.Errorf("%s does not name %s", f, w)
+			}
+		}
+		// the numbers
+		comma := func(s string) string {
+			if strings.HasPrefix(f, "docs/de/") {
+				return strings.Replace(s, ".", ",", 1)
+			}
+			return s
+		}
+		for _, n := range []string{
+			comma(fmt.Sprintf("%.1f s", device.DefaultGap.Seconds())),
+			fmt.Sprintf("%.0f %%", device.DutyCycleLimit),
+			fmt.Sprintf("%d %s", int(model.MaxAlarmDuration.Std().Minutes()), map[bool]string{true: "Minuten", false: "minutes"}[strings.HasPrefix(f, "docs/de/")]),
+		} {
+			if !strings.Contains(doc, n) {
+				t.Errorf("%s does not say %q", f, n)
+			}
+		}
+	}
+	// the manifest asks for what the device layer uses, and for nothing more
+	var m struct {
+		Runtime struct {
+			Needs  []string `json:"needs"`
+			Scopes []string `json:"api_scopes"`
+		} `json:"runtime"`
+	}
+	if err := json.Unmarshal([]byte(read(t, "addon/openccu-lite.json")), &m); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(m.Runtime.Scopes, " ") != "rpc:operate" || strings.Join(m.Runtime.Needs, " ") != "rfd hmipserver" {
+		t.Errorf("the manifest's scopes and start order: %+v", m.Runtime)
 	}
 }
 

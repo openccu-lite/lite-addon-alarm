@@ -6,8 +6,8 @@ Zeitbegrenzung, Alarmspeicher und Alarmprotokoll.
 
 [English](README.en.md)
 
-**In Entwicklung.** Fertig sind das Modell, das Dateiformat und der Zustandsautomat mit seinen
-Tests. Es fehlen noch: die Anbindung der Geräte, die Seite, die lite-rpc-Schnittstelle. Das Addon
+**In Entwicklung.** Fertig sind das Modell, das Dateiformat, der Zustandsautomat und die Anbindung
+der Geräte, mit ihren Tests. Es fehlen noch: die Seite und die lite-rpc-Schnittstelle. Das Addon
 lässt sich noch nicht sinnvoll installieren.
 
 ## Was es ist und was nicht
@@ -28,6 +28,8 @@ nicht läuft, und Funk lässt sich stören.
 
 - [Das Dateiformat](docs/de/dateiformat.md)
 - [Der Zustandsautomat](docs/de/zustandsautomat.md)
+- [Die Geräte](docs/de/geraete.md): welche Melder und Signalgeber, was an sie gesendet wird,
+  Zeitbegrenzungen
 
 ## Entwicklung
 
@@ -47,6 +49,13 @@ Eigenschaften "keine Sirene ohne Zeitbegrenzung", "Stummschalten geht immer", "e
 jedem Zustand richtig fort", "nie scharf über einen ungenannten offenen Melder" und "lite-rpc schaltet
 ohne den Schalter nicht unscharf" auf Zufallsläufen; ein Stromausfall an jeder einzelnen Operation des
 Schreibens der Zustandsdatei; `kill -9` auf einen schreibenden Prozess; Fuzzing jedes Lesers.
+
+Die Tests der Geräteanbindung laufen gegen die Beschreibungen der Geräte selbst und ein simuliertes
+System (`internal/fakesys`: eine Sirene, die für ihre Dauer tönt, Schalter mit Einschaltdauer, der
+Zustandsspeicher, der Ereignisstrom): jeder Befehl auf jeder Art von Kanal; eine zweite, getrennte
+Prüfung, dass kein Schreibbefehl ohne Zeitbegrenzung hinausgeht; zufällige Abläufe aus Befehlen,
+ausfallenden Geräten und verbrauchtem Duty Cycle, nach denen jeder Signalgeber aus ist, dem ein Stopp
+galt.
 
 ## Lizenz
 

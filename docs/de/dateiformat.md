@@ -124,16 +124,17 @@ Ein Melder ist ein Datenpunkt und die Angabe, welche seiner Werte als aktiv zäh
 | `always` | `true`: immer aktiv, ob der Bereich scharf ist oder nicht. Gefahren- und Panikmelder sind es immer; der Schlüssel ist für die anderen (eine Tresortür) |
 | `may_be_open` | `true`: darf beim Scharfschalten offen sein; der Melder wird überwacht, sobald er geschlossen ist |
 | `silent` | `true`: der Alarm dieses Panikmelders ist still |
-| `active` | die Werte, die als aktiv zählen: `true`, `false`, Zahlen, Texte. Ohne Angabe: `true` und jede Zahl außer 0 |
+| `active` | die Werte, die als aktiv zählen: `true`, `false`, Zahlen, Texte. Ohne Angabe: `true` und jede Zahl außer 0 (bei einer Liste: jeder Eintrag außer dem ersten) |
 
 - Tür-, Fenster- und Bewegungsmelder lösen einen Einbruchalarm aus (`intrusion`), ein Sabotagemelder
   einen Sabotagealarm, ein Gefahrenmelder einen Gefahrenalarm, ein Panikmelder einen Panikalarm.
 - Eingangsverzögerung, `may_be_open` und Stufen gibt es nur für Melder, die im scharfen Bereich
   überwacht werden; ein Sabotagemelder hat weder Eingangsverzögerung noch `may_be_open`.
 - Mit `active` zählt etwa "gekippt" eines Fenstergriffs als geschlossen: nur den Wert für "offen"
-  angeben. Ein Text zählt, wenn der Wert des Datenpunkts genau dieser Text ist.
+  angeben. Ein Eintrag aus der Liste eines Datenpunkts wird mit seinem Namen oder seiner Nummer
+  genannt; siehe [Die Geräte](geraete.md#werte-mit-namen-oder-mit-nummer).
 - Bei einem Datenpunkt, der nur Ereignisse meldet (ein Tastendruck), zählt jedes Ereignis als ein
-  Auslösen.
+  Auslösen; er kann nur ein Panikmelder sein.
 - Sabotagekontakt, Erreichbarkeit und Batterie jedes Geräts, das hier einen Melder hat, werden
   überwacht, ohne dass sie aufgeführt sind.
 
@@ -147,7 +148,7 @@ Ein Melder ist ein Datenpunkt und die Angabe, welche seiner Werte als aktiv zäh
 | `on` | bei welchen Alarmarten der Signalgeber reagiert: `intrusion` (Einbruch), `tamper` (Sabotage), `panic` (Panik), `hazard` (Gefahr); mindestens eine. Nötig |
 | `not_when_silent` | `true`: nichts bei stillem Alarm. Ohne Angabe zeigt sich das optische Signal einer Sirene oder eines Lichts auch bei stillem Alarm; ein akustisches nie |
 | `confirm` | `true`: die Sirene spielt ihre eigenen Töne beim Scharf- und Unscharfschalten und während der Verzögerungen |
-| `values` | die eigenen Einstellungen des Signalgebers (Ton und Lichtmuster einer Sirene), bis zu 16, sie gehen unverändert an das Gerät |
+| `values` | die eigenen Einstellungen des Signalgebers: Ton und Lichtmuster einer Sirene, die Helligkeit eines Dimmers; siehe [Die Geräte](geraete.md#signalgeber) |
 
 - Eine **Sirene** tönt für die Alarmdauer und zeigt ihr optisches Signal bis zum Unscharfschalten,
   höchstens für die Lichtdauer.
@@ -156,6 +157,7 @@ Ein Melder ist ein Datenpunkt und die Angabe, welche seiner Werte als aktiv zäh
   stillem Alarm.
 - Jeder Signalgeber wird mit einer Zeitbegrenzung eingeschaltet und beim Unscharfschalten und bei
   "Sirene stummschalten" gestoppt.
+- Welche Kanäle was sein können und was an sie gesendet wird: [Die Geräte](geraete.md).
 
 ## Was der Leser ablehnt
 

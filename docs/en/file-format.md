@@ -123,15 +123,17 @@ A sensor is a datapoint and which of its values count as active.
 | `always` | `true`: watched whether the area is armed or not. Hazard and panic sensors always are; the key is for the others (a safe's door) |
 | `may_be_open` | `true`: the sensor does not block arming while it is open; it is watched from the moment it closed |
 | `silent` | `true`: this panic sensor's alarm is silent |
-| `active` | the values that count as active: `true`, `false`, numbers, texts. Absent: `true` and every number other than 0 |
+| `active` | the values that count as active: `true`, `false`, numbers, texts. Absent: `true` and every number other than 0 (of a list: every entry but the first) |
 
 - Door, window and motion sensors raise a burglar alarm (`intrusion`), a tamper sensor a tamper alarm,
   a hazard sensor a hazard alarm, a panic sensor a panic alarm.
 - An entry delay, `may_be_open` and levels are for sensors that are watched while armed only; a tamper
   sensor has neither an entry delay nor `may_be_open`.
-- `active` is how a window handle's "tilted" can count as closed: list only the value for "open". A
-  text counts when the datapoint's value is exactly that text.
-- A datapoint that only reports events (a key press) counts each event as one activation.
+- `active` is how a window handle's "tilted" can count as closed: list only the value for "open". An
+  entry of a datapoint's list is named by its name or its number; see
+  [The devices](devices.md#values-by-name-or-by-number).
+- A datapoint that only reports events (a key press) counts each event as one activation; it can
+  only be a panic sensor.
 - The tamper contact, the reachability and the battery of every device that has a sensor here are
   supervised without being listed.
 
@@ -145,7 +147,7 @@ A sensor is a datapoint and which of its values count as active.
 | `on` | the alarm kinds the output reacts to: `intrusion`, `tamper`, `panic`, `hazard`; at least one. Required |
 | `not_when_silent` | `true`: nothing at a silent alarm. Absent, a siren's or a light's optical signal shows at a silent alarm; an acoustic one never does |
 | `confirm` | `true`: the siren plays its own tones when the area is armed, disarmed and during the delays |
-| `values` | the output's own settings (a siren's tone and light pattern), up to 16, handed to the device as they are |
+| `values` | the output's own settings: a siren's tone and light pattern, a dimmer's level; see [The devices](devices.md#outputs) |
 
 - A **siren** sounds for the alarm duration and shows its optical signal until the disarm, at most
   for the light duration.
@@ -154,6 +156,7 @@ A sensor is a datapoint and which of its values count as active.
   silent alarm.
 - Every output is switched on with a time limit and is told to stop at the disarm and at "silence
   siren".
+- Which channels can be what, and what is sent to them: [The devices](devices.md).
 
 ## What the reader refuses
 
