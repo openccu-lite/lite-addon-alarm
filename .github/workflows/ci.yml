@@ -1,20 +1,24 @@
-# CI for lite-addon-alarm on the project's own runner (host mode, label ci), on the forge the
-# project is developed on. It does not run on GitHub (the job's `if`): the project is not there.
+# CI for lite-addon-alarm on GitHub's runners: the lint, the tests with coverage held to its
+# floors, the race detector, a short run of every fuzz target, and the three static packages.
 name: ci
 
 on:
   push:
     # ci-rerun/**: a commit's checks are re-run by pushing it there
     branches: [main, 'ci-rerun/**']
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
-    if: github.server_url != 'https://github.com'
-    runs-on: ci
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
