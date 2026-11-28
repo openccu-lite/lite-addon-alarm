@@ -1,0 +1,53 @@
+# lite-addon-alarm
+
+Eine Alarmanlage für [openccu-lite](https://github.com/openccu-lite/openccu-lite) als Addon:
+Bereiche, Hüllschutz und Vollschutz, Eingangs- und Ausgangsverzögerung, Sirenen und Lichter mit
+Zeitbegrenzung, Alarmspeicher und Alarmprotokoll.
+
+[English](README.en.md)
+
+**In Entwicklung.** Fertig sind das Modell, das Dateiformat und der Zustandsautomat mit seinen
+Tests. Es fehlen noch: die Anbindung der Geräte, die Seite, die lite-rpc-Schnittstelle. Das Addon
+lässt sich noch nicht sinnvoll installieren.
+
+## Was es ist und was nicht
+
+- Ein Bereich ist ein Teil des Hauses, der als Ganzes scharf und unscharf geschaltet wird. Ein System
+  hat bis zu 8 Bereiche.
+- Zwei Stufen: **Hüllschutz** (anwesend - Türen und Fenster) und **Vollschutz** (abwesend - alle
+  Melder).
+- Melder: Tür, Fenster, Bewegung, Sabotage, Gefahr (Rauch, Wasser), Panik.
+- Signalgeber: Sirene, Licht, Schalter. Jeder wird mit einer Zeitbegrenzung eingeschaltet; eine
+  Sirene lässt sich immer stummschalten.
+- Ein Neustart oder ein Stromausfall ändert nichts am Zustand eines Bereichs.
+
+Dies ist **keine zertifizierte Alarmanlage**. Es gibt keinen Alarm, solange das System oder das Addon
+nicht läuft, und Funk lässt sich stören.
+
+## Dokumente
+
+- [Das Dateiformat](docs/de/dateiformat.md)
+- [Der Zustandsautomat](docs/de/zustandsautomat.md)
+
+## Entwicklung
+
+Go, statische Binärdateien ohne cgo für `aarch64`, `x86_64` und `armv7l`.
+
+| Befehl | Tut |
+| --- | --- |
+| `scripts/lint.sh` | `go mod tidy`, `gofmt`, `go vet`, `staticcheck`, `exhaustive` |
+| `scripts/coverage.sh` | die Tests mit Abdeckung; die Untergrenzen stehen in `scripts/coverage-floor` und `scripts/coverage-floor-engine` |
+| `go test -race ./...` | die Tests mit dem Race-Detektor |
+| `scripts/fuzz.sh 5m` | jedes Fuzz-Ziel für die angegebene Zeit |
+| `scripts/build.sh` | die Pakete in `dist/` |
+
+Die Tests des Zustandsautomaten: jede Kombination aus Zustand und Ereignis in jeder Einstellung, die
+etwas ändert (`internal/engine/matrix_test.go`, mit `testdata/matrix.golden` zum Nachlesen); die
+Eigenschaften "keine Sirene ohne Zeitbegrenzung", "Stummschalten geht immer", "ein Neustart setzt in
+jedem Zustand richtig fort", "nie scharf über einen ungenannten offenen Melder" und "lite-rpc schaltet
+ohne den Schalter nicht unscharf" auf Zufallsläufen; ein Stromausfall an jeder einzelnen Operation des
+Schreibens der Zustandsdatei; `kill -9` auf einen schreibenden Prozess; Fuzzing jedes Lesers.
+
+## Lizenz
+
+MIT

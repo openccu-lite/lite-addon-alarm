@@ -1,0 +1,30 @@
+{
+  "format": 1,
+  "id": "alarm",
+  "name": "Alarm",
+  "description": {
+    "de": "Alarmanlage: Bereiche, Hüllschutz und Vollschutz, Eingangs- und Ausgangsverzögerung",
+    "en": "Alarm system: areas, perimeter and full protection, entry and exit delay"
+  },
+  "version": "0.0.0",
+  "licence": "MIT",
+  "requires": {
+    "lite": "2.0.0-rc.1",
+    "architectures": ["aarch64", "x86_64", "armv7l"]
+  },
+  "ui": {
+    "icon": "alarm/www/icon.svg",
+    "icon_dark": "alarm/www/icon-dark.svg"
+  },
+  "runtime": {
+    "daemon": true,
+    "needs": [],
+    "capabilities": [],
+    "ports": [],
+    "api_scopes": [],
+    "note": {
+      "de": "In Entwicklung: Modell und Zustandsautomat. Öffnet keinen Port, braucht kein Zusatzrecht und kontaktiert nichts.",
+      "en": "In development: the model and the state machine. Opens no port, needs no privilege and contacts nothing."
+    }
+  }
+}

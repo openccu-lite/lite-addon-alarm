@@ -1,0 +1,166 @@
+# The file format
+
+An area of the alarm system is one file, `areas/<key>.yaml`, in the addon's data directory
+(`/usr/local/etc/config/addons/alarm/tree/`). The files are the truth: the page writes them, and a
+file edited by hand is read at the next start. The directory is a git working tree, so every change
+has a history. A system has at most 8 areas.
+
+What an area is doing right now (armed or not, a running delay, an alarm) is **not** in this file; it
+is kept beside it, see [The state machine](state-machine.md#what-is-kept).
+
+## An example
+
+```yaml
+name: Haus
+exit_delay:
+  perimeter: 0s
+  full: 30s
+entry_delay: 30s
+alarm_duration: 3min
+light_duration: 1h
+alarms_per_arming: 3
+silent: false
+unreachable_is_alarm: false
+rpc_may_disarm: false
+programs_may_bypass: false
+sensors:
+  - datapoint: HmIP-RF/0000DA498D1234:1/STATE
+    name: Haustür
+    kind: door
+    levels:
+      - perimeter
+      - full
+    entry_delay: true
+  - datapoint: HmIP-RF/000BD569A41234:1/MOTION
+    name: Bewegung Flur
+    kind: motion
+    levels:
+      - full
+  - datapoint: HmIP-RF/00109A498F1234:1/STATE
+    name: Fenstergriff Bad
+    kind: window
+    levels:
+      - perimeter
+      - full
+    may_be_open: true
+    active:
+      - 2
+      - OPEN
+  - datapoint: HmIP-RF/000A1BE9A71234:1/SMOKE_DETECTOR_ALARM_STATUS
+    name: Rauchmelder Flur
+    kind: hazard
+    active:
+      - 1
+      - 3
+  - datapoint: HmIP-RF/0002DA498C1234:1/PRESS_LONG
+    kind: panic
+    silent: true
+  - datapoint: BidCos-RF/OEQ1234567:1/STATE
+    name: Tresor
+    kind: door
+    always: true
+outputs:
+  - channel: HmIP-RF/00245A498E1234:3
+    name: Sirene Flur
+    type: siren
+    on:
+      - intrusion
+      - tamper
+      - panic
+      - hazard
+    confirm: true
+    values:
+      ACOUSTIC_ALARM_SELECTION: FREQUENCY_RISING
+      OPTICAL_ALARM_SELECTION: BLINKING_ALTERNATELY_REPEATING
+  - channel: HmIP-RF/0001D3C99C1234:4
+    name: Licht Flur
+    type: light
+    on:
+      - intrusion
+      - panic
+    not_when_silent: true
+  - channel: BidCos-RF/OEQ7654321:1
+    type: switch
+    on:
+      - intrusion
+```
+
+## The area
+
+The key is the file's name without `.yaml`: lower-case letters, digits and hyphens, at most 48
+characters. It never changes; the name can.
+
+| Key | Meaning | Values | Default |
+| --- | --- | --- | --- |
+| `name` | the area's name | 1 to 80 characters | required |
+| `exit_delay.perimeter` | exit delay when arming perimeter protection | `0s` to `5min` | `0s` |
+| `exit_delay.full` | exit delay when arming full protection | `0s` to `5min` | `30s` |
+| `entry_delay` | entry delay | `0s` to `5min` | `30s` |
+| `alarm_duration` | how long the acoustic outputs sound | `20s` to `10min` | `3min` |
+| `light_duration` | how long the optical outputs stay on when nobody disarms | `1min` to `1h`, not shorter than `alarm_duration` | `1h` |
+| `alarms_per_arming` | how often the outputs start, per alarm kind, between an arming and the disarm or the acknowledgement | 1 to 10 | 3 |
+| `silent` | silent alarm: burglary, tamper and panic sound nothing (smoke and water always sound) | `true`, `false` | `false` |
+| `unreachable_is_alarm` | a sensor that becomes unreachable while armed is a tamper alarm, not only a warning | `true`, `false` | `false` |
+| `rpc_may_disarm` | clients of the lite-rpc interface may disarm, silence and acknowledge (they may always arm) | `true`, `false` | `false` |
+| `programs_may_bypass` | a program may arm anyway while sensors are open | `true`, `false` | `false` |
+| `sensors` | the sensors, at most 250 | a list | none |
+| `outputs` | the outputs, at most 32 | a list | none |
+
+A duration is whole hours, minutes and seconds, in that order: `30s`, `5min`, `1h`, `1min30s`. 3
+minutes is the usual alarm duration; it is a convention, not a law.
+
+## Sensors
+
+A sensor is a datapoint and which of its values count as active.
+
+| Key | Meaning |
+| --- | --- |
+| `datapoint` | `Interface/ADDRESS:CHANNEL/PARAMETER`; once per area. Required |
+| `name` | what the alarm log and the refusals call the sensor; the datapoint when absent |
+| `kind` | `door`, `window`, `motion`, `tamper`, `hazard` (smoke, water) or `panic`. Required |
+| `levels` | the levels the sensor is watched in: `perimeter`, `full` or both. Required unless the sensor is always active, which has none |
+| `entry_delay` | `true`: an activation starts the entry delay instead of the alarm |
+| `always` | `true`: watched whether the area is armed or not. Hazard and panic sensors always are; the key is for the others (a safe's door) |
+| `may_be_open` | `true`: the sensor does not block arming while it is open; it is watched from the moment it closed |
+| `silent` | `true`: this panic sensor's alarm is silent |
+| `active` | the values that count as active: `true`, `false`, numbers, texts. Absent: `true` and every number other than 0 |
+
+- Door, window and motion sensors raise a burglar alarm (`intrusion`), a tamper sensor a tamper alarm,
+  a hazard sensor a hazard alarm, a panic sensor a panic alarm.
+- An entry delay, `may_be_open` and levels are for sensors that are watched while armed only; a tamper
+  sensor has neither an entry delay nor `may_be_open`.
+- `active` is how a window handle's "tilted" can count as closed: list only the value for "open". A
+  text counts when the datapoint's value is exactly that text.
+- A datapoint that only reports events (a key press) counts each event as one activation.
+- The tamper contact, the reachability and the battery of every device that has a sensor here are
+  supervised without being listed.
+
+## Outputs
+
+| Key | Meaning |
+| --- | --- |
+| `channel` | `Interface/ADDRESS:CHANNEL`; once per system: an output belongs to one area. Required |
+| `name` | what the alarm log calls the output; the channel when absent |
+| `type` | `siren`, `light` or `switch`. Required |
+| `on` | the alarm kinds the output reacts to: `intrusion`, `tamper`, `panic`, `hazard`; at least one. Required |
+| `not_when_silent` | `true`: nothing at a silent alarm. Absent, a siren's or a light's optical signal shows at a silent alarm; an acoustic one never does |
+| `confirm` | `true`: the siren plays its own tones when the area is armed, disarmed and during the delays |
+| `values` | the output's own settings (a siren's tone and light pattern), up to 16, handed to the device as they are |
+
+- A **siren** sounds for the alarm duration and shows its optical signal until the disarm, at most
+  for the light duration.
+- A **light** is on until the disarm, at most for the light duration.
+- A **switch** is on for the alarm duration and counts as acoustic (an external sounder): never at a
+  silent alarm.
+- Every output is switched on with a time limit and is told to stop at the disarm and at "silence
+  siren".
+
+## What the reader refuses
+
+The files are a strict subset of YAML: block style only (an empty list is `[]`), no anchors, aliases
+or tags, one document, no key twice, no key the format does not know. A file that is refused - with
+its name and line in the log - does not exist for the alarm system until it is put right; the other
+areas run. The same holds for a ninth area and for an area whose output another area has.
+
+The writer writes one form only: every setting of the area, the defaults too; of a sensor and an
+output only what differs from "no". Reading a file and writing it again changes nothing in it.

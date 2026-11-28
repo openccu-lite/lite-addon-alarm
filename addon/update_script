@@ -1,0 +1,64 @@
+#!/bin/sh
+#
+#   update_script of lite-addon-alarm (MIT): the CCU addon handbook's steps (chapter 02), for
+#   openccu-lite only. The system unpacks the archive below /usr/local/tmp, cd's into it and runs
+#   ./update_script. It exits 0, a fresh install too: exit 10 is the classic CCU's "reboot to
+#   finish", which openccu-lite does not need - it starts a new addon's unit itself. The manifest
+#   openccu-lite.json beside this script is read by the system before this script runs; the unit
+#   and the menu entry are the system's.
+#
+#   The addon's tree is alarm/ next to this script: bin/alarm (the daemon), www/ (the icons),
+#   rc.d (the service script).
+#
+#   The data stays: /usr/local/etc/config/addons/alarm holds the areas as files (tree/, a git
+#   working tree with its history) and each area's state and log (state/), which neither an
+#   update nor an uninstall touches - an area that was armed before an update is armed after it.
+#
+
+ADDON=alarm
+ADDONS_DIR=/usr/local/addons
+ADDON_DIR=$ADDONS_DIR/$ADDON
+CONF_DIR=/usr/local/etc/config
+WWW_DIR=$CONF_DIR/addons/www/$ADDON
+UPDATE=0
+
+mount | grep /usr/local >/dev/null 2>&1 || mount /usr/local
+
+mkdir -p $ADDONS_DIR && chmod 755 $ADDONS_DIR
+mkdir -p $CONF_DIR/addons/www && chmod 755 $CONF_DIR/addons/www
+mkdir -p $CONF_DIR/rc.d
+
+# an update: stop the running service through the previous version's script
+if [ -f $CONF_DIR/rc.d/$ADDON ]; then
+    UPDATE=1
+    $CONF_DIR/rc.d/$ADDON stop
+fi
+
+# everything but var/ is the program's: nothing stale may survive an update
+rm -rf "${ADDON_DIR:?}/bin" "${ADDON_DIR:?}/www" "${ADDON_DIR:?}/rc.d" "${ADDON_DIR:?}/versions"
+
+# the data's directory (0700): the system gives it to the addon's user before every start
+mkdir -p $CONF_DIR/addons/$ADDON && chmod 700 $CONF_DIR/addons/$ADDON
+
+mkdir -p $ADDON_DIR
+cp -af $ADDON/bin $ADDON/www $ADDON/rc.d $ADDON/versions $ADDON_DIR/
+mkdir -p $ADDON_DIR/var
+chmod 755 $ADDON_DIR/bin/$ADDON $ADDON_DIR/rc.d
+
+# the program directories are not worth a backup; the areas, their state and their log in
+# /usr/local/etc/config/addons/alarm are
+touch $ADDON_DIR/bin/.nobackup $ADDON_DIR/www/.nobackup $ADDON_DIR/var/.nobackup
+
+# links: -n because busybox ln -T refuses to replace an existing directory symlink
+rmdir $WWW_DIR 2>/dev/null
+ln -sfn $ADDON_DIR/www $WWW_DIR
+ln -sf $ADDON_DIR/rc.d $CONF_DIR/rc.d/$ADDON
+
+sync
+
+# openccu-lite starts the unit itself after a fresh install; after an update it is started here
+if [ $UPDATE -eq 1 ]; then
+    systemctl start addon-$ADDON.service 2>/dev/null || true
+fi
+
+exit 0

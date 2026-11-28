@@ -1,0 +1,213 @@
+// Package addonpkg tests what the addon ships beside the daemon: the package's files and the
+// documents.
+package addonpkg
+
+import (
+	"encoding/json"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/openccu-lite/lite-addon-alarm/internal/engine"
+	"github.com/openccu-lite/lite-addon-alarm/internal/model"
+)
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile("../../" + path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestManifest(t *testing.T) {
+	var m struct {
+		Format      int               `json:"format"`
+		ID          string            `json:"id"`
+		Name        string            `json:"name"`
+		Description map[string]string `json:"description"`
+		Requires    struct {
+			Architectures []string `json:"architectures"`
+		} `json:"requires"`
+		UI struct {
+			Icon     string `json:"icon"`
+			IconDark string `json:"icon_dark"`
+		} `json:"ui"`
+		Runtime struct {
+			Daemon bool              `json:"daemon"`
+			Root   bool              `json:"root"`
+			Ports  []int             `json:"ports"`
+			Caps   []string          `json:"capabilities"`
+			Note   map[string]string `json:"note"`
+		} `json:"runtime"`
+	}
+	if err := json.Unmarshal([]byte(read(t, "addon/openccu-lite.json")), &m); err != nil {
+		t.Fatal(err)
+	}
+	if m.Format != 1 || m.ID != "alarm" || m.Name == "" || m.Description["de"] == "" || m.Description["en"] == "" || m.Runtime.Note["de"] == "" || m.Runtime.Note["en"] == "" {
+		t.Fatalf("the manifest: %+v", m)
+	}
+	// confined, no port, no capability: the alarm system needs nothing of the system
+	if !m.Runtime.Daemon || m.Runtime.Root || len(m.Runtime.Ports) != 0 || len(m.Runtime.Caps) != 0 {
+		t.Fatalf("the runtime: %+v", m.Runtime)
+	}
+	if strings.Join(m.Requires.Architectures, " ") != "aarch64 x86_64 armv7l" {
+		t.Fatalf("architectures: %v", m.Requires.Architectures)
+	}
+	for _, icon := range []string{m.UI.Icon, m.UI.IconDark} {
+		if !strings.HasPrefix(read(t, "addon/"+icon), "<svg ") {
+			t.Errorf("%s is no SVG", icon)
+		}
+	}
+	// user-facing text says "the system", never "the box"
+	if all := read(t, "addon/openccu-lite.json"); strings.Contains(strings.ToLower(all), "box") {
+		t.Error(`the manifest says "box"`)
+	}
+}
+
+func TestScripts(t *testing.T) {
+	for _, s := range []string{"addon/update_script", "addon/alarm/rc.d", "scripts/build.sh", "scripts/coverage.sh", "scripts/lint.sh", "scripts/fuzz.sh"} {
+		st, err := os.Stat("../../" + s)
+		if err != nil || st.Mode()&0o111 == 0 {
+			t.Errorf("%s is not executable: %v", s, err)
+		}
+		if out, err := exec.Command("sh", "-n", "../../"+s).CombinedOutput(); err != nil {
+			t.Errorf("%s: %v\n%s", s, err, out)
+		}
+	}
+	// the data survives an update and an uninstall
+	for _, s := range []string{"addon/update_script", "addon/alarm/rc.d"} {
+		for _, line := range strings.Split(read(t, s), "\n") {
+			if strings.Contains(line, "rm ") && strings.Contains(line, "$CONF_DIR/addons/$ADDON") && !strings.Contains(line, "www") {
+				t.Errorf("%s removes the data: %s", s, line)
+			}
+		}
+	}
+	if rc := read(t, "addon/alarm/rc.d"); !strings.Contains(rc, `"schema":1`) || !strings.Contains(rc, "-conf-dir $CONF_DIR/addons/$ADDON") {
+		t.Error("the service script: the status line or the data directory")
+	}
+	// every fuzz target of the code is in the script that runs them
+	fuzz := read(t, "scripts/fuzz.sh")
+	for _, f := range []string{"internal/model/fuzz_test.go", "internal/engine/state_test.go", "internal/engine/properties_test.go"} {
+		for _, m := range regexp.MustCompile(`(?m)^func (Fuzz\w+)\(`).FindAllStringSubmatch(read(t, f), -1) {
+			if !strings.Contains(fuzz, ":"+m[1]) {
+				t.Errorf("scripts/fuzz.sh does not run %s", m[1])
+			}
+		}
+	}
+}
+
+var (
+	heading = regexp.MustCompile(`(?m)^#{1,3} `)
+	yamlDoc = regexp.MustCompile("(?s)```yaml\n(.*?)```")
+	codeish = regexp.MustCompile("`[^`\n]+`")
+)
+
+// The documents come in German and English with the same shape, and what they show is true:
+// the example is a file the reader takes and the writer writes, every key, state and log event
+// they name exists, and every one that exists is named.
+func TestDocuments(t *testing.T) {
+	pairs := [][2]string{{"docs/de/dateiformat.md", "docs/en/file-format.md"}, {"docs/de/zustandsautomat.md", "docs/en/state-machine.md"}, {"README.md", "README.en.md"}}
+	for _, p := range pairs {
+		de, en := read(t, p[0]), read(t, p[1])
+		if a, b := len(heading.FindAllString(de, -1)), len(heading.FindAllString(en, -1)); a != b || a == 0 {
+			t.Errorf("%s has %d headings, %s %d", p[0], a, p[1], b)
+		}
+		if a, b := strings.Count(de, "\n|"), strings.Count(en, "\n|"); a != b {
+			t.Errorf("%s has %d table rows, %s %d", p[0], a, p[1], b)
+		}
+		// the same code words in both
+		words := func(s string) map[string]bool {
+			m := map[string]bool{}
+			for _, w := range codeish.FindAllString(s, -1) {
+				m[w] = true
+			}
+			return m
+		}
+		dw, ew := words(de), words(en)
+		for w := range ew {
+			if !dw[w] && !strings.Contains(w, "Interface") && !strings.Contains(w, ".md") {
+				t.Errorf("%s lacks %s, which %s has", p[0], w, p[1])
+			}
+		}
+		for _, text := range []string{de, en} {
+			if strings.Contains(text, "Skript") || strings.Contains(strings.ToLower(text), "the box") || strings.Contains(text, "die Box") {
+				t.Errorf("%s / %s: wording (Script, the system)", p[0], p[1])
+			}
+		}
+	}
+	canonical := read(t, "internal/model/testdata/haus.yaml")
+	for _, f := range []string{"docs/de/dateiformat.md", "docs/en/file-format.md"} {
+		doc := read(t, f)
+		m := yamlDoc.FindStringSubmatch(doc)
+		if m == nil {
+			t.Fatalf("%s has no example", f)
+		}
+		if m[1] != canonical {
+			t.Errorf("%s: the example is not internal/model/testdata/haus.yaml", f)
+		}
+		a, err := model.DecodeArea(f, "haus", []byte(m[1]))
+		if err != nil {
+			t.Fatalf("%s: the example is refused: %v", f, err)
+		}
+		if string(model.EncodeArea(a)) != m[1] {
+			t.Errorf("%s: the example is not in the writer's form", f)
+		}
+		// every key the writer can write is in the document
+		full := model.NewArea("k", "K")
+		full.Sensors = []model.Sensor{{Datapoint: model.Ref{Interface: "A", Address: "b:1", Param: "C"}, Name: "n", Kind: model.KindDoor, Levels: []model.Level{model.LevelFull}, EntryDelay: true, MayBeOpen: true, Active: []any{1.0}},
+			{Datapoint: model.Ref{Interface: "A", Address: "b:2", Param: "C"}, Kind: model.KindPanic, Silent: true}, {Datapoint: model.Ref{Interface: "A", Address: "b:3", Param: "C"}, Kind: model.KindDoor, Always: true}}
+		full.Outputs = []model.Output{{Channel: "A/c:1", Name: "n", Type: model.OutputSiren, On: []model.AlarmKind{model.AlarmHazard}, NotWhenSilent: true, Confirm: true, Values: map[string]any{"X": 1.0}}}
+		if err := full.Check(); err != nil {
+			t.Fatal(err)
+		}
+		for _, k := range regexp.MustCompile(`(?m)^[ -]*([a-z_]+):`).FindAllStringSubmatch(string(model.EncodeArea(full)), -1) {
+			if !strings.Contains(doc, "`"+k[1]+"`") && !strings.Contains(doc, "."+k[1]+"`") && !strings.Contains(doc, "`"+k[1]+".") {
+				t.Errorf("%s does not explain the key %s", f, k[1])
+			}
+		}
+		for _, lists := range [][]string{kinds(model.SensorKinds), kinds(model.AlarmKinds), kinds(model.OutputTypes), kinds(model.Levels)} {
+			for _, w := range lists {
+				if !strings.Contains(doc, "`"+w+"`") {
+					t.Errorf("%s does not name %s", f, w)
+				}
+			}
+		}
+	}
+	for _, f := range []string{"docs/de/zustandsautomat.md", "docs/en/state-machine.md"} {
+		doc := read(t, f)
+		for s := engine.StatusDisarmed; s <= engine.StatusTriggered; s++ {
+			if !strings.Contains(doc, "`"+s.String()+"`") {
+				t.Errorf("%s does not name the state %s", f, s)
+			}
+		}
+		for _, ev := range logEvents(t) {
+			if !strings.Contains(doc, "`"+ev+"`") {
+				t.Errorf("%s does not explain the log event %s", f, ev)
+			}
+		}
+	}
+}
+
+func kinds[T ~string](list []T) []string {
+	out := make([]string, len(list))
+	for i, k := range list {
+		out[i] = string(k)
+	}
+	return out
+}
+
+// logEvents reads the log's events from the engine's source: the constants of LogEvent.
+func logEvents(t *testing.T) []string {
+	var out []string
+	for _, m := range regexp.MustCompile(`(?m)^\tLog\w+\s+LogEvent = "(\w+)"`).FindAllStringSubmatch(read(t, "internal/engine/types.go"), -1) {
+		out = append(out, m[1])
+	}
+	if len(out) < 20 {
+		t.Fatalf("only %d log events found in the source", len(out))
+	}
+	return out
+}

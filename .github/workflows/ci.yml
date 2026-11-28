@@ -1,0 +1,45 @@
+# CI for lite-addon-alarm on the project's own runner (host mode, label ci), on the forge the
+# project is developed on. It does not run on GitHub (the job's `if`): the project is not there.
+name: ci
+
+on:
+  push:
+    # ci-rerun/**: a commit's checks are re-run by pushing it there
+    branches: [main, 'ci-rerun/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    if: github.server_url != 'https://github.com'
+    runs-on: ci
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+          cache: false
+      - name: Lint (go mod tidy, gofmt, go vet, staticcheck, exhaustive)
+        run: |
+          go version
+          scripts/lint.sh
+      - name: Tests with coverage, held to the floors in scripts/coverage-floor and coverage-floor-engine
+        run: scripts/coverage.sh
+      - name: Tests with the race detector
+        run: go test -count=1 -race ./...
+      - name: Fuzzing, a short run of every target (the long runs are a lane's, see AGENTS.md)
+        run: scripts/fuzz.sh 20s
+      - name: The packages (aarch64, x86_64, armv7l), static
+        run: |
+          VERSION=0.0.0-ci scripts/build.sh
+          ls -la dist/
+          tar tzf dist/alarm-x86_64-0.0.0-ci.tar.gz | sort
+          tar tzf dist/alarm-x86_64-0.0.0-ci.tar.gz | grep -q '^./alarm/bin/alarm$'
+          tar tzf dist/alarm-x86_64-0.0.0-ci.tar.gz | grep -q '^./openccu-lite.json$'
+          tar xzf dist/alarm-x86_64-0.0.0-ci.tar.gz -O ./alarm/bin/alarm > /tmp/alarm-ci-$$ && chmod +x /tmp/alarm-ci-$$
+          file /tmp/alarm-ci-$$ | grep -q 'statically linked'
+          test "$(/tmp/alarm-ci-$$ -version)" = 0.0.0-ci
+          rm -f /tmp/alarm-ci-$$
