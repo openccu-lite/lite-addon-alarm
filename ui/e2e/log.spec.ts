@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 
-import {api, quiet, report, SMOKE, WINDOW} from './house.js';
+import {api, overview, quiet, report, SMOKE, WINDOW} from './house.js';
 
 // The alarm log: what happened, the newest first, by area and by what it is about, and as CSV.
 
@@ -9,9 +9,12 @@ test.afterAll(quiet);
 
 test('the log names who did what, by area and by kind, and exports as CSV', async ({page}) => {
     await report(WINDOW, 1);
-    await api('POST', 'areas/haus/arm', {level: 'perimeter', anyway: true, expect: [WINDOW]});
+    // (the report is on its way through the system's stream: armed once the addon has it)
+    await expect.poll(async () => (await overview()).areas.find((a) => a.key === 'haus')!.sensors.some((s) => s.active)).toBe(true);
+    expect((await api('POST', 'areas/haus/arm', {level: 'perimeter', anyway: true, expect: [WINDOW]})).ok).toBe(true);
     await api('POST', 'areas/garage/arm', {level: 'full'});
     await report(SMOKE, 1);
+    await expect.poll(async () => (await overview()).areas.find((a) => a.key === 'haus')!.status).toBe('TRIGGERED');
     await api('POST', 'areas/haus/silence');
     await api('POST', 'areas/haus/disarm');
     await api('POST', 'areas/haus/acknowledge');
