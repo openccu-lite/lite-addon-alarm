@@ -30,6 +30,9 @@ type runtime struct {
 	down map[string]bool
 	// failed holds, per output channel, why its last command failed.
 	failed map[string]string
+	// tests holds, per output channel, until when a test from the page keeps it on. A test is
+	// not kept across a restart: the stop every start sends ends it.
+	tests map[string]time.Time
 	// lost says the state that was kept could not be read at the start.
 	lost bool
 	// unsavedState and unsavedLog say why the state or the log could not be written last
@@ -112,6 +115,8 @@ func (m *machine) apply(ev Event, now time.Time) result {
 		m.resume()
 	case EvConfig:
 		m.config(ev.Config)
+	case EvTest:
+		err = m.test(ev.Channel, ev.Source)
 	}
 	status := m.status(m.now).String()
 	for i := range m.log {
@@ -140,6 +145,14 @@ func (m *machine) send(c Command) {
 // not in the answer is off.
 func (m *machine) desired() map[string]outState {
 	out := map[string]outState{}
+	for ch, until := range m.rt.tests {
+		o := m.cfg.Output(ch)
+		if o == nil || !m.now.Before(until) {
+			delete(m.rt.tests, ch)
+			continue
+		}
+		out[ch] = testState(o, until)
+	}
 	e := m.st.Episode
 	if e == nil || e.Silenced {
 		return out
@@ -209,8 +222,9 @@ func (m *machine) reassert() {
 	}
 }
 
-// stopAll sends the stop to every output, whatever it is believed to be doing.
+// stopAll sends the stop to every output, whatever it is believed to be doing. A test ends too.
 func (m *machine) stopAll() {
+	m.rt.tests = nil
 	for i := range m.cfg.Outputs {
 		m.send(Command{Channel: m.cfg.Outputs[i].Channel, Op: OpStop})
 	}
@@ -526,6 +540,45 @@ func (m *machine) panic(src Source) error {
 	}
 	m.trigger(model.AlarmPanic, m.cfg.Silent, "panic ("+src.String()+")", "", "")
 	return nil
+}
+
+// test switches one output on for TestTime, so a person can hear and see that it works: only
+// from the page, only while the area is disarmed and no alarm is running (a test would take an
+// alarm's signal away), and with an entry in the log. The output is off again by its own limit.
+func (m *machine) test(channel string, src Source) error {
+	o := m.cfg.Output(channel)
+	if o == nil {
+		return ErrUnknownOutput
+	}
+	if src.Kind != SourceUser {
+		m.refuse(src, "test: not allowed for this source", []string{o.Label()})
+		return ErrNotAllowed
+	}
+	if m.st.Mode != ModeDisarmed || m.st.Episode != nil {
+		m.refuse(src, "test: only while disarmed and no alarm is running", []string{o.Label()})
+		return ErrNotDisarmed
+	}
+	if m.rt.tests == nil {
+		m.rt.tests = map[string]time.Time{}
+	}
+	m.rt.tests[channel] = m.now.Add(TestTime)
+	m.entry(LogOutputTest, src, "", []string{o.Label()}, "")
+	m.signal(channel, testState(o, m.rt.tests[channel]))
+	return nil
+}
+
+// testState is what an output does while it is tested: all it can.
+func testState(o *model.Output, until time.Time) outState {
+	s := outState{until: until}
+	switch o.Type {
+	case model.OutputSiren:
+		s.acoustic, s.optical = true, true
+	case model.OutputSwitch:
+		s.acoustic = true
+	case model.OutputLight:
+		s.optical = true
+	}
+	return s
 }
 
 // --- the alarm ---
@@ -869,6 +922,12 @@ func (m *machine) next() time.Time {
 		}
 		if e.Lit {
 			earlier(e.LightUntil)
+		}
+	}
+	// the end of a test is a deadline too: who watches the area is told that it is over
+	for _, until := range m.rt.tests {
+		if m.now.Before(until) {
+			earlier(until)
 		}
 	}
 	return t

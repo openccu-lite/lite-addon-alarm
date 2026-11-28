@@ -196,10 +196,12 @@ const (
 	EvResume
 	// EvConfig: the area's file changed.
 	EvConfig
+	// EvTest: a person tests an output from the page.
+	EvTest
 )
 
 // EventKinds lists the kinds.
-var EventKinds = []EventKind{EvArm, EvDisarm, EvSilence, EvAcknowledge, EvPanic, EvSensor, EvSupervision, EvInterface, EvOutput, EvTick, EvResume, EvConfig}
+var EventKinds = []EventKind{EvArm, EvDisarm, EvSilence, EvAcknowledge, EvPanic, EvSensor, EvSupervision, EvInterface, EvOutput, EvTick, EvResume, EvConfig, EvTest}
 
 func (k EventKind) String() string {
 	switch k {
@@ -227,6 +229,8 @@ func (k EventKind) String() string {
 		return "resume"
 	case EvConfig:
 		return "config"
+	case EvTest:
+		return "test"
 	}
 	return fmt.Sprintf("event(%d)", int(k))
 }
@@ -247,7 +251,8 @@ type Event struct {
 	On        bool
 	// Interface and On belong to EvInterface (On: connected).
 	Interface string
-	// Channel and Err belong to EvOutput (Err empty: the output answers again).
+	// Channel and Err belong to EvOutput (Err empty: the output answers again); Channel also to
+	// EvTest.
 	Channel string
 	Err     string
 	// Config belongs to EvConfig.
@@ -313,6 +318,9 @@ func (t Tone) String() string {
 	}
 	return fmt.Sprintf("tone(%d)", int(t))
 }
+
+// TestTime is how long an output is on when a person tests it from the page.
+const TestTime = 5 * time.Second
 
 // ConfirmTime is the time limit a confirmation tone that marks a moment carries (the tones of
 // the delays carry the delay's length).
@@ -400,6 +408,7 @@ const (
 	LogInterfaceUp   LogEvent = "interface_up"
 	LogOutputFailed  LogEvent = "output_failed"
 	LogOutputOK      LogEvent = "output_ok"
+	LogOutputTest    LogEvent = "output_test"
 	LogResumed       LogEvent = "resumed"
 	LogStateLost     LogEvent = "state_lost"
 	LogConfig        LogEvent = "config_changed"
@@ -475,4 +484,8 @@ const (
 	ErrLevel Error = "the level must be perimeter or full"
 	// ErrUnknownArea: no such area.
 	ErrUnknownArea Error = "no such area"
+	// ErrUnknownOutput: the area has no such output.
+	ErrUnknownOutput Error = "the area has no such output"
+	// ErrNotDisarmed: an output is tested only while the area is disarmed and no alarm runs.
+	ErrNotDisarmed Error = "an output is tested only while the area is disarmed and no alarm is running"
 )

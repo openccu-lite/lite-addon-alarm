@@ -30,6 +30,8 @@ type View struct {
 	Silenced   bool
 	AlarmUntil time.Time
 	LightUntil time.Time
+	// TestUntil is when the test of an output that runs longest ends; zero when none runs.
+	TestUntil time.Time
 	// Bypassed and Waiting list the sensors left out, by datapoint.
 	Bypassed []string
 	Waiting  []string
@@ -68,6 +70,8 @@ type OutputView struct {
 	// Acoustic and Optical say what the output is doing by the engine's reckoning.
 	Acoustic bool
 	Optical  bool
+	// Testing says the output is on because a person tests it from the page.
+	Testing bool
 	// Failed says why the last command for the output failed.
 	Failed      string
 	Unreachable bool
@@ -122,10 +126,16 @@ func (m *machine) view(now time.Time) View {
 		o := &m.cfg.Outputs[i]
 		dev := model.DeviceOf(o.Channel)
 		d := doing[o.Channel]
+		_, testing := m.rt.tests[o.Channel]
 		v.Outputs = append(v.Outputs, OutputView{
-			Channel: o.Channel, Label: o.Label(), Type: o.Type, Acoustic: d.acoustic, Optical: d.optical,
+			Channel: o.Channel, Label: o.Label(), Type: o.Type, Acoustic: d.acoustic, Optical: d.optical, Testing: testing && m.st.Episode == nil,
 			Failed: m.rt.failed[o.Channel], Unreachable: m.cond(dev, CondUnreachable), LowBattery: m.cond(dev, CondLowBattery),
 		})
+	}
+	for _, until := range m.rt.tests {
+		if until.After(v.TestUntil) {
+			v.TestUntil = until
+		}
 	}
 	for name := range m.rt.down {
 		v.InterfacesDown = append(v.InterfacesDown, name)

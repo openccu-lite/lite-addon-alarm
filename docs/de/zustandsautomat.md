@@ -171,5 +171,6 @@ angesprochen.
 | `tamper`, `tamper_end`, `unreachable`, `reachable`, `low_battery`, `battery_ok` | was Geräte melden |
 | `interface_down`, `interface_up` | eine Schnittstelle, die der Bereich verwendet |
 | `output_failed`, `output_ok` | ein Befehl an einen Signalgeber ist fehlgeschlagen; der Signalgeber antwortet wieder |
+| `output_test` | jemand hat einen Signalgeber auf der Seite getestet: fünf Sekunden an, nur solange der Bereich unscharf ist und kein Alarm läuft |
 | `resumed`, `state_lost` | ein Start; ein Start ohne lesbaren Zustand |
 | `config_changed` | die Datei des Bereichs hat sich geändert |

@@ -162,5 +162,6 @@ The alarm log is written first, then the state, then the outputs are told.
 | `tamper`, `tamper_end`, `unreachable`, `reachable`, `low_battery`, `battery_ok` | what devices report |
 | `interface_down`, `interface_up` | an interface the area uses |
 | `output_failed`, `output_ok` | a command for an output failed; the output answers again |
+| `output_test` | a person tested an output from the page: on for five seconds, only while the area is disarmed and no alarm is running |
 | `resumed`, `state_lost` | a start; a start without a readable state |
 | `config_changed` | the area's file changed |

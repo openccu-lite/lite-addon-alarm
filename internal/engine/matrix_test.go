@@ -94,6 +94,7 @@ func deadline(v engine.View) (time.Time, bool) {
 		{v.Deadline, v.Mode == engine.ModeExitDelay || v.Mode == engine.ModeEntryDelay},
 		{v.AlarmUntil, v.Sounding || v.Silenced},
 		{v.LightUntil, v.Lit},
+		{v.TestUntil, !v.TestUntil.IsZero()},
 	} {
 		if c.on && (t.IsZero() || c.at.Before(t)) {
 			t = c.at
@@ -125,6 +126,7 @@ func acts() []act {
 		add(fmt.Sprintf("silence by %s", src.Kind), func(w *harness.World) error { return w.Engine.Silence(haus, src) })
 		add(fmt.Sprintf("acknowledge by %s", src.Kind), func(w *harness.World) error { return w.Engine.Acknowledge(haus, src) })
 		add(fmt.Sprintf("panic by %s", src.Kind), func(w *harness.World) error { return w.Engine.Panic(haus, src) })
+		add(fmt.Sprintf("test the siren by %s", src.Kind), func(w *harness.World) error { return w.Engine.Test(haus, harness.Siren, src) })
 	}
 	for _, s := range []struct {
 		name, dp string
@@ -425,6 +427,7 @@ func check(c *cell) []string {
 	if _, err := engine.DecodeState(kept); err != nil {
 		fail("the kept state does not read back: %v", err)
 	}
+	on = untested(on, v)
 	w.Restart()
 	w.Replay()
 	if again := w.View(haus); !sameArea(v, again) {
@@ -655,6 +658,21 @@ func expectAlarm(c *cell) (kind model.AlarmKind, added, ok bool) {
 		return "", false, true
 	}
 	return "", false, false
+}
+
+// untested leaves the outputs out that are on for a test from the page: a test is not kept
+// across a restart - the stop every start sends ends it, and the restart must show them off.
+func untested(on map[string]harness.On, v engine.View) map[string]harness.On {
+	out := map[string]harness.On{}
+	for ch, o := range on {
+		out[ch] = o
+	}
+	for _, o := range v.Outputs {
+		if o.Testing {
+			delete(out, o.Channel)
+		}
+	}
+	return out
 }
 
 func activations(m *engine.Memory) int {

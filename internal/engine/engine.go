@@ -256,6 +256,12 @@ func (e *Engine) Panic(key string, src Source) error {
 	return e.one(key, Event{Kind: EvPanic, Source: src})
 }
 
+// Test switches one output of an area on for TestTime. Only a person on the page may, and only
+// while the area is disarmed and no alarm is running (ErrNotAllowed, ErrNotDisarmed otherwise).
+func (e *Engine) Test(key, channel string, src Source) error {
+	return e.one(key, Event{Kind: EvTest, Channel: channel, Source: src})
+}
+
 // Sensor takes a datapoint's value ("Interface/ADDRESS:CHANNEL/PARAMETER"); every area that
 // has it as a sensor sees it.
 func (e *Engine) Sensor(datapoint string, value any) {

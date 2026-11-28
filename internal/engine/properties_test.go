@@ -188,7 +188,7 @@ func TestPropertyRestartResumes(t *testing.T) {
 				return nil
 			}
 			kept := unnumbered(w.Store.State(haus)[0])
-			on := w.Out.Signals()
+			on := untested(w.Out.Signals(), s.after)
 			w.Restart()
 			w.Replay()
 			if again := w.View(haus); !sameArea(s.after, again) {
