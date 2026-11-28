@@ -1,0 +1,158 @@
+# Alarm: das Handbuch
+
+Alarm ist eine Alarmanlage für openccu-lite: Bereiche, die als Ganzes scharf und unscharf geschaltet werden, zwei Scharfstufen, Eingangs- und Ausgangsverzögerung, Sirenen und Lichter, die immer von selbst wieder ausgehen, ein Alarmspeicher und ein Alarmprotokoll. Dieses Handbuch folgt der Seite: zuerst die Übersicht, dann die Bereiche, ihre Melder und Signalgeber und das Protokoll. Die ?-Symbole der Seite öffnen den Abschnitt zu dem, neben dem sie stehen.
+
+## <a id="overview"></a>Überblick
+
+Die Seite hat fünf Reiter: **Übersicht**, **Bereiche**, **Melder**, **Signalgeber** und **Alarmprotokoll**. Die Adresse nennt den Reiter und bei Meldern und Signalgebern den Bereich: ein Neuladen bleibt, wo es war, ein Lesezeichen öffnet die Stelle, und Zurück und Vor des Browsers gehen durch, was gezeigt wurde.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/dashboard-dark.png"><img alt="Die Übersicht mit zwei Bereichen" src="../screenshots/de/dashboard.png"></picture>
+
+Das Einrichten braucht vier Schritte:
+
+1. Unter **Bereiche** einen Bereich anlegen, zum Beispiel „Haus“.
+2. Unter **Melder** die Tür- und Fensterkontakte, Bewegungsmelder und Rauchmelder dieses Bereichs hinzufügen.
+3. Unter **Signalgeber** eine Sirene oder ein Licht hinzufügen und mit **Testen** ausprobieren.
+4. In der Übersicht den Bereich scharf schalten, eine Tür öffnen und den Alarm sehen – dann unscharf schalten und bestätigen.
+
+### <a id="not"></a>Was es nicht ist
+
+- **Keine zertifizierte Alarmanlage.** Sie hat keine VdS- oder EN-50131-Klasse, und kein Versicherer erkennt sie an.
+- **Kein Alarm, solange das System oder das Addon nicht läuft.** Die Melder melden an das System; ist es ausgeschaltet, startet es neu oder wird es aktualisiert, wird nichts überwacht. Ein Bereich, der scharf war, ist wieder scharf, wenn das System zurück ist.
+- **Funk lässt sich stören.** Ein Melder, der nicht erreichbar ist, steht als Hinweis da und kann als Alarm zählen, wenn Sie das für den Bereich so wählen.
+- **Die Zeit der Sirene wählen Sie,** zwischen 20 Sekunden und 10 Minuten. Üblich sind drei Minuten; Ihre Nachbarn und die Regeln Ihres Ortes entscheiden, was richtig ist.
+
+## <a id="dashboard"></a>Die Übersicht
+
+Jeder Bereich ist eine Tafel: der Zustand in großer Schrift mit seiner Farbe und seinem Bild, die Bereitschaft, der Platz des Alarms und drei Tasten, die immer an ihrer Stelle sind. Neben den Bereichen stehen die Hinweise und die neuesten Einträge des Alarmprotokolls. Auf einer Tafel bewegt sich nichts und nichts ändert seine Größe, wenn der Zustand wechselt: sie liest sich auf einem Wandtablet wie auf einem Telefon mit einem Blick.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/dashboard-phone-dark.png"><img alt="Die Übersicht auf einem Telefon" src="../screenshots/de/dashboard-phone.png"></picture>
+
+### <a id="states"></a>Die Zustände
+
+| Zustand | Bedeutung |
+| --- | --- |
+| **Unscharf** | Überwacht werden nur die Melder, die immer aktiv sind: Gefahrenmelder (Rauch, Wasser), Paniktaster und die, die Sie so markiert haben. |
+| **Ausgangsverzögerung** | Der Bereich ist gleich scharf. Der Ring leert sich mit der Zeit, die bleibt: jetzt hinausgehen. |
+| **Hüllschutz** | Scharf bei Anwesenheit: Türen und Fenster werden überwacht, Bewegungsmelder nicht. |
+| **Vollschutz** | Scharf bei Abwesenheit: alle Melder werden überwacht. |
+| **Eingangsverzögerung** | Ein Melder mit Eingangsverzögerung hat ausgelöst, meist die Haustür. Unscharf schalten, bevor der Ring leer ist, sonst folgt der Alarm. |
+| **Alarm** | Ein Melder hat einen Alarm ausgelöst. Die Signalgeber tönen und leuchten für ihre Zeit. |
+
+### <a id="arming"></a>Scharf und unscharf schalten
+
+**Hüllschutz** und **Vollschutz** schalten den Bereich in dieser Stufe scharf, **Unscharf** schaltet ihn unscharf und stoppt jeden Signalgeber. Der kleine Punkt auf der Taste einer Stufe sagt, ob sie sich gerade scharf schalten lässt (grün) oder ein Melder im Weg ist (gelb). Die Zeile unter dem Zustand sagt dasselbe in Worten: „Bereit“ oder „Nicht bereit: 2 Melder offen“. Ihr Tooltip und der Platz des Alarms darunter nennen die Melder.
+
+Um von einer Stufe in die andere zu wechseln, zuerst unscharf schalten.
+
+### <a id="arm-anyway"></a>Trotzdem scharf schalten
+
+Sind Melder nicht in Ordnung – offen, noch ohne Wert, mit offenem Sabotagekontakt, nicht erreichbar –, fragt das Scharfschalten zuerst. Der Dialog nennt genau diese Melder. **Trotzdem scharf schalten** schaltet den Bereich scharf und lässt genau sie aus, bis der Bereich unscharf geschaltet wird: sie sind *ausgeblendet* und lösen keinen Alarm aus. Das Alarmprotokoll nennt sie. Öffnet sich ein weiterer Melder, während der Dialog offen ist, erscheint der Dialog erneut mit der neuen Liste; nie wird über einen Melder hinweg scharf geschaltet, der Ihnen nicht gezeigt wurde.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/arm-anyway-dark.png"><img alt="Der Dialog, der die offenen Melder nennt" src="../screenshots/de/arm-anyway.png"></picture>
+
+### <a id="alarm"></a>Der Alarm
+
+Während eines Alarms ist die Tafel rot und nennt die Art des Alarms (Einbruch, Sabotage, Panik, Gefahr), den Melder, der zuerst ausgelöst hat, und die Zeit. **Sirene stummschalten** stoppt Ton und Licht sofort, mit einem Tippen und ohne Rückfrage; der Bereich bleibt scharf und der Alarm vermerkt. **Unscharf** stoppt ebenfalls alles.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/dashboard-alarm-dark.png"><img alt="Ein Bereich im Alarm" src="../screenshots/de/dashboard-alarm.png"></picture>
+
+Die Sirenen hören nach der Alarmdauer von selbst auf, die Lichter nach der Lichtdauer; der Bereich ist dann wieder scharf, und eine neue Auslösung tönt erneut, so oft die Einstellung „Alarme je Scharfschaltung“ des Bereichs es sagt.
+
+### <a id="alarm-memory"></a>Der Alarmspeicher
+
+Nach einem Alarm behält die Tafel, was geschehen ist – „Alarmspeicher · Einbruch · Haustür · 21:14“ und wie viele Melder noch ausgelöst haben –, bis Sie **Bestätigen** drücken. Die Leiste oben auf der Seite zählt die Bereiche mit einem Alarm, der nicht bestätigt ist.
+
+### <a id="warnings"></a>Hinweise
+
+Die Hinweise nennen, was nicht in Ordnung ist, das Schwerste zuerst: ein Zustand, der sich nicht schreiben ließ, eine Schnittstelle des Systems, die nicht verbunden ist (ihre Melder werden nicht überwacht), ein Signalgeber, dessen letzter Befehl fehlgeschlagen ist, ein offener Sabotagekontakt, ein Gerät, das nicht erreichbar ist, ein Melder noch ohne Wert, eine schwache Batterie.
+
+### <a id="rights"></a>Wer was darf
+
+Die Seite liegt hinter der Anmeldung des Systems, und was Sie dürfen, folgt Ihrer Stufe dort:
+
+| Stufe im System | Auf der Seite |
+| --- | --- |
+| Lesen | sieht alles, ändert nichts: die Übersicht ist eine Ansicht |
+| Bedienen, Konfigurieren | schaltet scharf und unscharf, schaltet stumm und bestätigt |
+| Administrieren | ändert außerdem Bereiche, Melder und Signalgeber und testet Signalgeber |
+
+## <a id="areas"></a>Bereiche
+
+Ein Bereich ist ein Teil des Hauses, der als Ganzes scharf und unscharf geschaltet wird – das Haus, die Garage, das Büro. Jeder hat seine eigenen Melder, Signalgeber, Zeiten und seinen Zustand. Ein System hat höchstens acht Bereiche. Ein Bereich lässt sich nur entfernen, solange er unscharf ist; sein Protokoll bleibt auf dem System.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/areas-dark.png"><img alt="Die Bereiche" src="../screenshots/de/areas.png"></picture>
+
+### <a id="area-times"></a>Zeiten
+
+| Einstellung | Bedeutung | Bereich |
+| --- | --- | --- |
+| Ausgangsverzögerung Hüllschutz | die Zeit zwischen dem Scharfschalten bei Anwesenheit und dem scharfen Zustand | 0 bis 300 Sekunden, meist 0 |
+| Ausgangsverzögerung Vollschutz | die Zeit zum Hinausgehen nach dem Scharfschalten | 0 bis 300 Sekunden, meist 30 |
+| Eingangsverzögerung | die Zeit zum Unscharfschalten, nachdem ein Melder mit Eingangsverzögerung ausgelöst hat | 0 bis 300 Sekunden |
+| Alarmdauer | wie lange Sirenen tönen | 20 bis 600 Sekunden; üblich sind 180 |
+| Lichtdauer | wie lange Lichter und das Licht einer Sirene an bleiben, wenn niemand unscharf schaltet | 1 bis 60 Minuten, nicht kürzer als die Alarmdauer |
+| Alarme je Scharfschaltung | wie oft die Signalgeber zwischen Scharf- und Unscharfschalten anlaufen; weitere Auslösungen werden nur vermerkt | 1 bis 10 |
+
+### <a id="area-switches"></a>Schalter
+
+- **Stiller Alarm:** Einbruch-, Sabotage- und Panikalarme bleiben ohne Ton; Lichter zeigen sich weiter, wenn ein Signalgeber es nicht anders sagt. Gefahrenalarme (Rauch, Wasser) tönen immer.
+- **Nicht erreichbar zählt als Alarm:** ein überwachter Melder, der im scharfen Zustand nicht mehr erreichbar ist, löst einen Sabotagealarm aus. Ohne den Schalter ist es ein Hinweis und ein Eintrag im Protokoll.
+- **Clients der Schnittstelle des Systems dürfen unscharf schalten:** Software, die mit dem System spricht (Node-RED, Home Assistant, eine MQTT-Brücke), darf immer scharf schalten; mit diesem Schalter darf sie auch unscharf schalten, stummschalten und bestätigen.
+- **Programme dürfen trotzdem scharf schalten:** ein Programm darf scharf schalten, obwohl Melder offen sind; sie werden ausgeblendet und im Protokoll genannt.
+
+## <a id="sensors"></a>Melder
+
+Die Melder eines Bereichs mit dem, was jeder ist, den Stufen, in denen er überwacht wird, seinem Zustand jetzt und wann er zuletzt ausgelöst hat. **Melder hinzufügen** listet die Kanäle Ihrer Geräte, die wie Melder aussehen – Kontakte, Fenstergriffe, Bewegungs- und Präsenzmelder, Rauch- und Wassermelder, Tasten –, mit den Namen, die sie im System haben. Art, Stufen und die Werte, die als ausgelöst zählen, werden vorgeschlagen; ändern Sie sie nach Bedarf. Jeder andere Datenpunkt lässt sich von Hand eintragen, als `Schnittstelle/ADRESSE:KANAL/PARAMETER`.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/sensors-dark.png"><img alt="Die Melder eines Bereichs" src="../screenshots/de/sensors.png"></picture>
+
+Beim Speichern wird ein Melder am Gerät geprüft: ein Datenpunkt, den der Kanal nicht hat, oder ein Wert, den er nicht annehmen kann, wird abgelehnt und am Melder gesagt.
+
+Sabotagekontakt, Erreichbarkeit und Batterie jedes Geräts, das in einem Bereich einen Melder oder Signalgeber hat, werden überwacht, ohne eingetragen zu sein.
+
+### <a id="sensor-kinds"></a>Arten
+
+| Art | Löst aus | Überwacht |
+| --- | --- | --- |
+| Tür, Fenster | einen Einbruchalarm | in beiden Stufen |
+| Bewegung | einen Einbruchalarm | im Vollschutz |
+| Sabotage | einen Sabotagealarm | in beiden Stufen |
+| Gefahr (Rauch, Wasser) | einen Gefahrenalarm, der immer tönt | immer, scharf oder nicht |
+| Panik | einen Panikalarm | immer, scharf oder nicht |
+
+### <a id="sensor-switches"></a>Optionen
+
+- **Mit Eingangsverzögerung:** eine Auslösung startet die Eingangsverzögerung statt des Alarms – für die Tür, durch die Sie hereinkommen.
+- **Immer aktiv:** auch überwacht, solange der Bereich unscharf ist – ein Tresor, eine Kellertür.
+- **Darf beim Scharfschalten offen sein:** hält den Bereich nicht vom Scharfschalten ab, solange er offen ist, und wird überwacht, sobald er schließt – ein gekipptes Badfenster.
+- **Still:** der Alarm dieses Panikmelders bleibt ohne Ton.
+- **Aktive Werte:** die Werte des Datenpunkts, die als ausgelöst zählen. Leer heißt „true und jede Zahl außer 0“.
+
+### <a id="walk-test"></a>Der Gehtest
+
+Gehen Sie durch das Haus, öffnen Sie jede Tür und jedes Fenster, gehen Sie an jedem Melder vorbei und beobachten Sie die Spalte **Letzte Auslösung**: sie zeigt, wie lange es her ist, dass jeder Melder zuletzt ausgelöst hat. Ein Melder, dessen Zeit sich nicht ändert, hat nicht gemeldet.
+
+## <a id="outputs"></a>Signalgeber
+
+Was bei einem Alarm tönt und leuchtet: Sirenen (HmIP-ASIR und ihre Verwandten: Ton, Lichtsignal und Dauer in einem Befehl), Lichter und Schalter. **Signalgeber hinzufügen** listet die Kanäle, die einer sein können. Jeder Befehl, der einen Signalgeber einschaltet, trägt eine Zeitbegrenzung; ein Kanal, der mit seinem Zustand keine Einschaltdauer annimmt – ein Wired-Schalter, ein Rollladen –, wird gezeigt und lässt sich nicht wählen. Ein Signalgeber gehört zu einem Bereich.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/outputs-dark.png"><img alt="Die Signalgeber eines Bereichs" src="../screenshots/de/outputs.png"></picture>
+
+| Typ | Tut |
+| --- | --- |
+| Sirene | tönt für die Alarmdauer; ihr Licht bleibt an, bis unscharf geschaltet wird, höchstens für die Lichtdauer |
+| Licht | an, bis unscharf geschaltet wird, höchstens für die Lichtdauer |
+| Schalter | an für die Alarmdauer, wie eine Sirene: nie bei stillem Alarm |
+
+Je Signalgeber wählen Sie die Arten von Alarm, auf die er reagiert, bei einer Sirene ihren Ton und ihr Lichtsignal und ob sie ihre eigenen kurzen Bestätigungstöne beim Scharf- und Unscharfschalten und während der Verzögerungen spielt, bei einem Dimmer seine Helligkeit, und ob er bei stillem Alarm dunkel bleibt.
+
+### <a id="output-test"></a>Testen
+
+**Testen** schaltet einen Signalgeber für fünf Sekunden ein, mit allem, was er kann – eine Sirene mit Ton und Licht. Es geht nur, solange der Bereich unscharf ist und kein Alarm läuft, und jeder Test ist ein Eintrag im Alarmprotokoll.
+
+## <a id="log"></a>Das Alarmprotokoll
+
+Jedes Scharf- und Unscharfschalten mit dem, der oder das es getan hat, jeder Alarm mit seinem Melder, ausgeblendete Melder, Stummschalten und Bestätigen, Hinweise, wie sie kommen und gehen, fehlgeschlagene Signalgeber, Tests und geänderte Einstellungen – das Neueste zuerst, nach Bereich und danach, worum es in einem Eintrag geht, und als CSV-Datei. Jeder Bereich behält seine neuesten 500 Einträge.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/log-dark.png"><img alt="Das Alarmprotokoll" src="../screenshots/de/log.png"></picture>

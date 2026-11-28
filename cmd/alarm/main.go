@@ -3,8 +3,9 @@
 // The daemon reads the areas' files, resumes each area's state and keeps it. Its device layer
 // reads the sensors' values and the devices' conditions from the system (lite-rpc: the state
 // store and the event stream) and sends the engine's commands to the outputs - sirens, lights,
-// switches - with the addon's own token. The page and the lite-rpc interface come in the next
-// phases.
+// switches - with the addon's own token. It serves the addon's page - the dashboard, the areas
+// with their sensors and outputs, the alarm log - on a loopback port the system's web server
+// proxies to. The lite-rpc interface comes in the next phase.
 package main
 
 import (
@@ -13,11 +14,13 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
 	"path/filepath"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/hobbyquaker/ccu-addon-kit/go/addonkit"
 	"github.com/hobbyquaker/ccu-addon-kit/go/litesource"
@@ -25,6 +28,7 @@ import (
 	"github.com/openccu-lite/lite-addon-alarm/internal/clock"
 	"github.com/openccu-lite/lite-addon-alarm/internal/device"
 	"github.com/openccu-lite/lite-addon-alarm/internal/engine"
+	"github.com/openccu-lite/lite-addon-alarm/internal/httpapi"
 	"github.com/openccu-lite/lite-addon-alarm/internal/repo"
 	"github.com/openccu-lite/lite-addon-alarm/internal/store"
 )
@@ -42,7 +46,11 @@ func main() {
 func run(args []string, stop chan os.Signal) error {
 	fs := flag.NewFlagSet("alarm", flag.ContinueOnError)
 	confDir := fs.String("conf-dir", "/usr/local/etc/config/addons/alarm", "the data directory (tree/: the areas as files, with their history; state/: each area's state and log; mode 0700)")
-	fs.String("addon-dir", "/usr/local/addons/alarm", "the addon's directory")
+	addonDir := fs.String("addon-dir", "/usr/local/addons/alarm", "the addon's directory (app/: the page)")
+	port := fs.Int("port", 8302, "the loopback port the system's web server proxies to (0: a free one)")
+	basePath := fs.String("base-path", "", "the path the page is served at (/addons/<id> by default)")
+	www := fs.String("www", "", "the built page (<addon-dir>/app by default)")
+	noSession := fs.Bool("no-session-check", false, "serve the page without the session check (development only)")
 	id := fs.String("id", "alarm", "the addon id (its token file)")
 	system := fs.String("system", "http://127.0.0.1", "openccu-lite's URL")
 	tokenFile := fs.String("token-file", "", "a token file for the system's API (the addon's own token by default)")
@@ -140,17 +148,75 @@ func run(args []string, stop chan os.Signal) error {
 	})
 	logf("%s: %d areas; the system is %s", version, len(areas), lite.Base())
 
-	// until there is a page: SIGUSR1 writes every area as it is now to the log, one line each
+	// the page: its files and its API on the loopback, behind the system's session
+	if *basePath == "" {
+		*basePath = "/addons/" + *id
+	}
+	if *www == "" {
+		*www = filepath.Join(*addonDir, "app")
+	}
+	wrap := devSession
+	if !*noSession {
+		wrap = addonkit.NewChecker(addonkit.SessionOptions{Base: *system, Need: addonkit.LevelGuest, AddonID: *id, OnRefused: func(r *http.Request, reason string) {
+			logf("refused %s %s: %s", r.Method, r.URL.Path, reason)
+		}}).Handler
+	}
+	var badFiles []httpapi.BadFile
+	for _, f := range bad {
+		badFiles = append(badFiles, httpapi.BadFile{Path: f.Path, Error: f.Err.Error()})
+	}
+	l, err := addonkit.Listen(*port, "")
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: httpapi.New(httpapi.Options{
+		BasePath: *basePath, WWW: *www, Wrap: wrap, Version: version, Started: time.Now(),
+		Engine: eng, Areas: areas, Bad: badFiles, Devices: devices, Catalog: devices.Catalog, Files: tree, Lister: lite,
+		Commit: func(paths []string, author, message string) {
+			queue.Enqueue(paths, repo.Author{Name: author, Email: "alarm@localhost"}, message)
+		},
+	})}
+	served := make(chan error, 1)
+	go func() { served <- srv.Serve(l) }()
+	defer func() {
+		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(sctx)
+	}()
+	logf("%s: serving %s on %s", version, *basePath, l.Addr())
+
+	// SIGUSR1 writes every area as it is now to the log, one line each
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT, syscall.SIGUSR1)
-	for sig := range stop {
-		if sig != syscall.SIGUSR1 {
-			break
-		}
-		for _, v := range eng.Views() {
-			b, _ := json.Marshal(v)
-			logf("area %q: %s", v.Key, b)
+	for {
+		select {
+		case err := <-served:
+			return err
+		case sig := <-stop:
+			if sig != syscall.SIGUSR1 {
+				logf("stopping")
+				return nil
+			}
+			for _, v := range eng.Views() {
+				b, _ := json.Marshal(v)
+				logf("area %q: %s", v.Key, b)
+			}
 		}
 	}
-	logf("stopping")
-	return nil
+}
+
+// DevLevelCookie names the cookie that says, on a page served without the session check, which
+// level the request has: read, operate or administer (the default). Development and the page's
+// tests only.
+const DevLevelCookie = "alarm-dev-level"
+
+// devSession stands in for the session check (-no-session-check): every request is the user
+// "dev", with the level its cookie names.
+func devSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		level := "administer"
+		if c, err := r.Cookie(DevLevelCookie); err == nil {
+			level = c.Value
+		}
+		next.ServeHTTP(w, addonkit.WithSession(r, &addonkit.SessionInfo{ID: "dev", User: "dev", Level: addonkit.LevelOf(level, "")}))
+	})
 }

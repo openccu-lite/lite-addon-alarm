@@ -52,7 +52,9 @@ func TestRun(t *testing.T) {
 	os.WriteFile(token, []byte("olt_test\n"), 0o600)
 	stop := make(chan os.Signal, 1)
 	done := make(chan error, 1)
-	go func() { done <- run([]string{"-conf-dir", conf, "-system", sys.URL, "-token-file", token}, stop) }()
+	go func() {
+		done <- run([]string{"-conf-dir", conf, "-system", sys.URL, "-token-file", token, "-port", "0", "-no-session-check"}, stop)
+	}()
 	for deadline := time.Now().Add(10 * time.Second); len(sys.Writes()) < 4; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the outputs were not stopped at the start: %+v", sys.Writes())
@@ -90,7 +92,7 @@ func TestRun(t *testing.T) {
 	}
 	os.RemoveAll(filepath.Join(conf, "state"))
 	os.WriteFile(filepath.Join(conf, "state"), nil, 0o644)
-	if err := run([]string{"-conf-dir", conf, "-system", sys.URL}, make(chan os.Signal, 1)); err == nil {
+	if err := run([]string{"-conf-dir", conf, "-system", sys.URL, "-port", "0"}, make(chan os.Signal, 1)); err == nil {
 		t.Fatal("a state directory that is a file")
 	}
 	// areas that do not go together are told at the start
