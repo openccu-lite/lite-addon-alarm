@@ -69,6 +69,7 @@ func TestRun(t *testing.T) {
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
+	stop <- syscall.SIGUSR1
 	stop <- syscall.SIGTERM
 	if err := <-done; err != nil {
 		t.Fatal(err)

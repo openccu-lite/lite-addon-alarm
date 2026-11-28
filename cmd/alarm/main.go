@@ -9,12 +9,14 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
 	"os"
 	"os/signal"
 	"path/filepath"
+	"sync"
 	"syscall"
 
 	"github.com/hobbyquaker/ccu-addon-kit/go/addonkit"
@@ -120,18 +122,35 @@ func run(args []string, stop chan os.Signal) error {
 		cancel()
 		<-fed
 	}()
+	// the log says when an area's status changes, not every report of a sensor
+	var mu sync.Mutex
+	said := map[string]engine.Status{}
 	for _, v := range eng.Views() {
+		said[v.Key] = v.Status
 		logf("%s: area %q is %s", version, v.Key, v.Status)
 	}
 	eng.Subscribe(func(key string) {
-		if v, ok := eng.View(key); ok {
+		v, ok := eng.View(key)
+		mu.Lock()
+		defer mu.Unlock()
+		if old, known := said[key]; ok && (!known || old != v.Status) {
+			said[key] = v.Status
 			logf("area %q is %s", key, v.Status)
 		}
 	})
 	logf("%s: %d areas; the system is %s", version, len(areas), lite.Base())
 
-	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT)
-	<-stop
+	// until there is a page: SIGUSR1 writes every area as it is now to the log, one line each
+	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT, syscall.SIGUSR1)
+	for sig := range stop {
+		if sig != syscall.SIGUSR1 {
+			break
+		}
+		for _, v := range eng.Views() {
+			b, _ := json.Marshal(v)
+			logf("area %q: %s", v.Key, b)
+		}
+	}
 	logf("stopping")
 	return nil
 }
