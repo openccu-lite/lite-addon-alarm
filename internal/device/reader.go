@@ -63,12 +63,38 @@ type Reader struct {
 	areas  []*model.Area
 	kick   chan struct{}
 	rounds int
+	// said is what the last reading logged, saying is what this one logs: a trouble that lasts
+	// - a system that does not answer, an interface that is not running, a sensor that stays
+	// unknown - is logged when it begins, not at every reading
+	said, saying map[string]bool
 }
 
 func (r *Reader) logf(format string, args ...any) {
 	if r.Log != nil {
 		r.Log(format, args...)
 	}
+}
+
+// note logs a trouble unless the reading before logged the same.
+func (r *Reader) note(format string, args ...any) {
+	msg := fmt.Sprintf(format, args...)
+	r.mu.Lock()
+	if r.saying == nil {
+		r.saying = map[string]bool{}
+	}
+	known := r.said[msg] || r.saying[msg]
+	r.saying[msg] = true
+	r.mu.Unlock()
+	if !known {
+		r.logf("%s", msg)
+	}
+}
+
+// turn ends a reading's notes: what it did not say again is news the next time.
+func (r *Reader) turn() {
+	r.mu.Lock()
+	r.said, r.saying = r.saying, nil
+	r.mu.Unlock()
 }
 
 // SetAreas tells the reader the areas whose sensors and devices it reads; it starts over when
@@ -247,6 +273,7 @@ func (r *Reader) Run(ctx context.Context) {
 		}
 		sctx, cancel := context.WithCancel(ctx)
 		t, lastID, ok := r.read(sctx, want)
+		r.turn()
 		if !ok {
 			cancel()
 			select {
@@ -290,7 +317,7 @@ func (r *Reader) read(ctx context.Context, want wanted) (*table, string, bool) {
 	channels := map[string]Channel{}
 	for _, iface := range want.interfaces() {
 		if !running[iface] {
-			r.logf("the interface %s is not running", iface)
+			r.note("the interface %s is not running", iface)
 			r.Sink.Interface(iface, false)
 			continue
 		}
@@ -301,7 +328,7 @@ func (r *Reader) read(ctx context.Context, want wanted) (*table, string, bool) {
 		found, _, err := r.Catalog.Describe(ctx, list)
 		if err != nil {
 			if ctx.Err() == nil {
-				r.logf("%v", err)
+				r.note("%v", err)
 			}
 			r.Sink.Interface(iface, false)
 			continue
@@ -324,7 +351,7 @@ func (r *Reader) read(ctx context.Context, want wanted) (*table, string, bool) {
 			continue
 		}
 		if !described {
-			r.logf("the sensor %s stays unknown: the system has no such channel", p)
+			r.note("the sensor %s stays unknown: the system has no such channel", p)
 			continue
 		}
 		var err error
@@ -334,7 +361,7 @@ func (r *Reader) read(ctx context.Context, want wanted) (*table, string, bool) {
 			}
 		}
 		if err != nil {
-			r.logf("the sensor %s stays unknown: %v", p, err)
+			r.note("the sensor %s stays unknown: %v", p, err)
 			continue
 		}
 		t.sensors[p] = ch[p.param]
@@ -435,7 +462,7 @@ func (r *Reader) down(ctx context.Context, want wanted, format string, err error
 	if ctx.Err() != nil {
 		return
 	}
-	r.logf(format, err)
+	r.note(format, err)
 	for _, iface := range want.interfaces() {
 		r.Sink.Interface(iface, false)
 	}

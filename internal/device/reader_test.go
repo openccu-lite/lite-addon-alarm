@@ -388,15 +388,24 @@ func TestReaderSystemDown(t *testing.T) {
 	if r.reader.Rounds() != 0 {
 		t.Fatal("a reading without a system")
 	}
+	time.Sleep(60 * time.Millisecond) // several attempts
 	sys.Break(false)
 	r.round(1)
 	r.wait("interface HmIP-RF up")
+	// a trouble that lasts is logged when it begins, not at every attempt
+	if logs := r.logs.all(); len(logs) != 1 || logs[0] != "the system does not answer: http 500 internal" {
+		t.Errorf("the log of a system that did not answer for a while: %q", logs)
+	}
 	// ... and when it stops answering later, the look at the processes says so
 	r.told.take()
 	sys.Break(true)
 	r.wait("interface HmIP-RF down")
+	time.Sleep(60 * time.Millisecond)
 	sys.Break(false)
 	r.wait("interface HmIP-RF up")
+	if logs := r.logs.all(); len(logs) != 2 {
+		t.Errorf("the log of two outages: %q", logs)
+	}
 }
 
 // A sensor whose channel the system does not have stays unknown, until the device is there.
