@@ -1,0 +1,57 @@
+name: Haus
+exit_delay:
+  perimeter: 0s
+  full: 4s
+entry_delay: 4s
+alarm_duration: 20s
+light_duration: 1min
+alarms_per_arming: 3
+silent: false
+unreachable_is_alarm: false
+rpc_may_disarm: false
+programs_may_bypass: false
+sensors:
+  - datapoint: HmIP-RF/000A0000000001:1/STATE
+    name: Haustür
+    kind: door
+    levels:
+      - perimeter
+      - full
+    entry_delay: true
+    active:
+      - OPEN
+  - datapoint: HmIP-RF/000A0000000002:1/STATE
+    name: Fenster Küche
+    kind: window
+    levels:
+      - perimeter
+      - full
+    active:
+      - OPEN
+  - datapoint: HmIP-RF/000A0000000003:1/MOTION
+    name: Bewegung Flur
+    kind: motion
+    levels:
+      - full
+  - datapoint: HmIP-RF/000A0000000005:1/SMOKE_DETECTOR_ALARM_STATUS
+    name: Rauchmelder Flur
+    kind: hazard
+    active:
+      - PRIMARY_ALARM
+      - SECONDARY_ALARM
+outputs:
+  - channel: HmIP-RF/000B0000000001:3
+    name: Sirene Flur
+    type: siren
+    on:
+      - intrusion
+      - tamper
+      - panic
+      - hazard
+    confirm: true
+  - channel: HmIP-RF/000B0000000002:3
+    name: Flurlicht
+    type: light
+    on:
+      - intrusion
+      - panic

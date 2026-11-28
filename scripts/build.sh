@@ -6,8 +6,12 @@
 #     VERSION=0.1.0 scripts/build.sh            # all three
 #     ARCHES=x86_64 scripts/build.sh            # one
 #
-#   The daemon is a static Go binary (CGO_ENABLED=0) per architecture. The page comes in a later
-#   phase; until then the package holds the daemon, the service script and the manifest.
+#     SKIP_UI=1 scripts/build.sh                # keep addon/alarm/app as it is
+#
+#   The page is built with npm in ui/ and copied to addon/alarm/app (the daemon serves it at
+#   /addons/alarm/); the manifest's icons, the 503 page and the proxy rule are tracked in
+#   addon/alarm/www and addon/alarm/etc. The daemon is a static Go binary (CGO_ENABLED=0) per
+#   architecture.
 #
 set -e
 cd "$(dirname "$0")/.."
@@ -15,6 +19,13 @@ VERSION=${VERSION:-0.0.0-dev}
 ARCHES=${ARCHES:-aarch64 x86_64 armv7l}
 GO=${GO:-go}
 
+if [ -z "$SKIP_UI" ]; then
+    (cd ui && npm ci --no-audit --no-fund && npm run build)
+    rm -rf addon/alarm/app
+    mkdir -p addon/alarm/app
+    cp -a ui/dist/. addon/alarm/app/
+fi
+cp -a addon/static/. addon/alarm/www/
 printf 'VERSION_ADDON=%s\n' "$VERSION" > addon/alarm/versions
 
 mkdir -p dist
@@ -35,6 +46,8 @@ for arch in $ARCHES; do
     rm -rf "$stage/alarm/var"
     find "$stage" \( -name '._*' -o -name '.DS_Store' \) -exec rm -f {} +
     chmod 755 "$stage/update_script" "$stage/alarm/rc.d" "$stage/alarm/bin/alarm"
+    test -f "$stage/alarm/etc/lighttpd.conf"
+    test -f "$stage/alarm/app/index.html"
     COPYFILE_DISABLE=1 tar --owner=root --group=root --sort=name --mtime='2026-01-01 00:00Z' -czf "$out" -C "$stage" .
     rm -rf "$stage"
     (cd dist && sha256sum "$(basename "$out")" > "$(basename "$out").sha256")

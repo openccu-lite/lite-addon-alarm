@@ -1,0 +1,22 @@
+name: Garage
+exit_delay:
+  perimeter: 0s
+  full: 0s
+entry_delay: 0s
+alarm_duration: 20s
+light_duration: 1min
+alarms_per_arming: 3
+silent: false
+unreachable_is_alarm: false
+rpc_may_disarm: false
+programs_may_bypass: false
+sensors:
+  - datapoint: HmIP-RF/000A0000000008:1/STATE
+    name: Garagentor
+    kind: door
+    levels:
+      - perimeter
+      - full
+    active:
+      - OPEN
+outputs: []

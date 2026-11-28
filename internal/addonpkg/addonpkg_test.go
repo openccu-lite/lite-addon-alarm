@@ -35,14 +35,17 @@ func TestManifest(t *testing.T) {
 			Architectures []string `json:"architectures"`
 		} `json:"requires"`
 		UI struct {
-			Icon     string `json:"icon"`
-			IconDark string `json:"icon_dark"`
+			Icon          string `json:"icon"`
+			IconDark      string `json:"icon_dark"`
+			SettingsURL   string `json:"settings_url"`
+			SessionHeader bool   `json:"session_header"`
 		} `json:"ui"`
 		Runtime struct {
 			Daemon bool              `json:"daemon"`
 			Root   bool              `json:"root"`
 			Ports  []int             `json:"ports"`
 			Caps   []string          `json:"capabilities"`
+			Scopes []string          `json:"api_scopes"`
 			Note   map[string]string `json:"note"`
 		} `json:"runtime"`
 	}
@@ -59,6 +62,19 @@ func TestManifest(t *testing.T) {
 	if strings.Join(m.Requires.Architectures, " ") != "aarch64 x86_64 armv7l" {
 		t.Fatalf("architectures: %v", m.Requires.Architectures)
 	}
+	// the page: behind the system's session, proxied to the daemon's loopback port, which is the
+	// one the daemon listens on by default
+	if m.UI.SettingsURL != "/addons/alarm/" || !m.UI.SessionHeader || strings.Join(m.Runtime.Scopes, " ") != "rpc:operate meta:read" {
+		t.Fatalf("the page in the manifest: %+v %v", m.UI, m.Runtime.Scopes)
+	}
+	proxy := read(t, "addon/alarm/etc/lighttpd.conf")
+	port := regexp.MustCompile(`"host" => "127\.0\.0\.1", "port" => (\d+)`).FindStringSubmatch(proxy)
+	if port == nil || !strings.Contains(proxy, `"/addons/alarm/" =>`) || !strings.Contains(read(t, "cmd/alarm/main.go"), `fs.Int("port", `+port[1]+`,`) {
+		t.Fatalf("the proxy rule and the daemon's port: %v", port)
+	}
+	if a, b := read(t, "addon/static/lighttpd-error-503.html"), read(t, "addon/alarm/www/lighttpd-error-503.html"); a != b || !strings.Contains(a, "Alarm") {
+		t.Error("the 503 page")
+	}
 	for _, icon := range []string{m.UI.Icon, m.UI.IconDark} {
 		if !strings.HasPrefix(read(t, "addon/"+icon), "<svg ") {
 			t.Errorf("%s is no SVG", icon)
@@ -71,7 +87,7 @@ func TestManifest(t *testing.T) {
 }
 
 func TestScripts(t *testing.T) {
-	for _, s := range []string{"addon/update_script", "addon/alarm/rc.d", "scripts/build.sh", "scripts/coverage.sh", "scripts/lint.sh", "scripts/fuzz.sh"} {
+	for _, s := range []string{"addon/update_script", "addon/alarm/rc.d", "scripts/build.sh", "scripts/coverage.sh", "scripts/lint.sh", "scripts/fuzz.sh", "scripts/dev-serve.sh", "scripts/screenshots.sh"} {
 		st, err := os.Stat("../../" + s)
 		if err != nil || st.Mode()&0o111 == 0 {
 			t.Errorf("%s is not executable: %v", s, err)
@@ -234,7 +250,8 @@ func TestDeviceDocuments(t *testing.T) {
 			}
 		}
 	}
-	// the manifest asks for what the device layer uses, and for nothing more
+	// the manifest asks for what the device layer uses (and the page's picker: the names), and
+	// for nothing more
 	var m struct {
 		Runtime struct {
 			Needs  []string `json:"needs"`
@@ -244,7 +261,7 @@ func TestDeviceDocuments(t *testing.T) {
 	if err := json.Unmarshal([]byte(read(t, "addon/openccu-lite.json")), &m); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(m.Runtime.Scopes, " ") != "rpc:operate" || strings.Join(m.Runtime.Needs, " ") != "rfd hmipserver" {
+	if strings.Join(m.Runtime.Scopes, " ") != "rpc:operate meta:read" || strings.Join(m.Runtime.Needs, " ") != "rfd hmipserver" {
 		t.Errorf("the manifest's scopes and start order: %+v", m.Runtime)
 	}
 }

@@ -4,3 +4,10 @@
 /addon/alarm/bin/
 /addon/alarm/versions
 /addon/alarm/var/
+/ui/node_modules
+/ui/dist/
+/ui/test-results/
+/ui/playwright-report/
+/ui/coverage/
+# the build fills app/; the manifest's icons, the 503 page and the proxy rule are tracked
+/addon/alarm/app/

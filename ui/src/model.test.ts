@@ -1,0 +1,397 @@
+import {describe, expect, it} from 'vitest';
+
+import {MESSAGES} from './messages.js';
+import * as m from './model.js';
+import type {Area, AreaConfig, Device, LogEntry, OutputView, Overview, SensorView, T} from './model.js';
+
+// the texts as the page shows them in English, with their values filled in
+const t: T = (key, params, count) => {
+    const e = (MESSAGES[key] as {en: string | {one: string; other: string}} | undefined)?.en;
+    if (e === undefined) throw new Error(`no message "${key}"`);
+    let text = typeof e === 'string' ? e : count === 1 ? e.one : e.other;
+    for (const [k, v] of Object.entries(params ?? {})) text = text.replaceAll(`{${k}}`, String(v));
+    return text;
+};
+
+const NOW = Date.parse('2026-11-28T20:00:00Z');
+
+function sensor(over: Partial<SensorView> = {}): SensorView {
+    return {datapoint: 'HmIP-RF/A:1/STATE', label: 'Haustür', kind: 'door', known: true, active: false, tamper: false, unreachable: false, low_battery: false, bypassed: false, waiting: false, ...over};
+}
+function output(over: Partial<OutputView> = {}): OutputView {
+    return {channel: 'HmIP-RF/B:3', label: 'Sirene', type: 'siren', acoustic: false, optical: false, testing: false, unreachable: false, low_battery: false, ...over};
+}
+function area(over: Partial<Area> = {}): Area {
+    return {
+        key: 'haus', name: 'Haus', status: 'DISARMED', level: '', delay: 0, blockers: {perimeter: [], full: []}, alarm: null, sounding: false, lit: false, silenced: false,
+        sensors: [], outputs: [], interfaces_down: [], state_lost: false, config: {...m.newArea(), key: 'haus', name: 'Haus'}, ...over,
+    };
+}
+function overview(areas: Area[], over: Partial<Overview> = {}): Overview {
+    return {rev: 1, now: new Date(NOW).toISOString(), version: '1', rights: 'admin', user: 'anna', max_areas: 8, areas, bad_files: [], log: [], ...over};
+}
+
+describe('the states', () => {
+    it('have a colour and a word each', () => {
+        expect(['DISARMED', 'ARMING', 'ARMED_PERIMETER', 'ARMED_FULL', 'ENTRY_DELAY', 'TRIGGERED', 'nonsense'].map(m.toneOf)).toEqual(['disarmed', 'arming', 'perimeter', 'full', 'entry', 'alarm', 'disarmed']);
+        expect(['DISARMED', 'ARMING', 'ARMED_PERIMETER', 'ARMED_FULL', 'ENTRY_DELAY', 'TRIGGERED'].map((s) => m.statusLabel(s, t))).toEqual(['Disarmed', 'Exit delay', 'Perimeter', 'Full protection', 'Entry delay', 'Alarm']);
+        expect([m.levelLabel('perimeter', t), m.levelLabel('full', t)]).toEqual(['Perimeter', 'Full protection']);
+        expect([m.levelGloss('perimeter', t), m.levelGloss('full', t)]).toEqual(['at home - doors and windows', 'away - all sensors']);
+    });
+    it('say what they mean right now', () => {
+        const gloss = (over: Partial<Area>) => m.statusGloss(area(over), t);
+        expect(gloss({})).toBe('Hazard and panic sensors only');
+        expect(gloss({status: 'ARMING', level: 'full'})).toBe('Full protection in a moment - leave now');
+        expect(gloss({status: 'ARMED_PERIMETER', level: 'perimeter'})).toBe('at home - doors and windows');
+        expect(gloss({status: 'ARMED_FULL', level: 'full'})).toBe('away - all sensors');
+        expect(gloss({status: 'ENTRY_DELAY', level: 'full'})).toBe('Disarm now - the alarm follows');
+        expect(gloss({status: 'TRIGGERED', level: 'full'})).toBe('Full protection');
+        expect(gloss({status: 'TRIGGERED', level: ''})).toBe('Disarmed');
+        expect(gloss({status: 'TRIGGERED', level: 'full', silenced: true})).toBe('Silenced - the alarm is still noted');
+    });
+});
+
+describe('time', () => {
+    it('counts a delay down against the daemon\'s clock', () => {
+        const deadline = new Date(NOW + 24_400).toISOString();
+        expect(m.secondsLeft(deadline, NOW)).toBeCloseTo(24.4);
+        expect(m.secondsLeft(deadline, NOW + 30_000)).toBe(0);
+        expect(m.secondsLeft(undefined, NOW)).toBe(0);
+        expect(m.secondsLeft('nonsense', NOW)).toBe(0);
+        expect(m.fractionLeft(deadline, 30, NOW)).toBeCloseTo(24.4 / 30);
+        // (a clock that is behind never shows more than all of the delay)
+        expect(m.fractionLeft(deadline, 30, NOW - 60_000)).toBe(1);
+        expect(m.fractionLeft(deadline, 0, NOW)).toBe(0);
+        expect(m.fractionLeft(undefined, 30, NOW)).toBe(0);
+        expect([24.4, 24, 0.2, 0, -3, 125, 600].map(m.countdown)).toEqual(['0:25', '0:24', '0:01', '0:00', '0:00', '2:05', '10:00']);
+        expect(m.counting(area({status: 'ARMING'}))).toBe(true);
+        expect(m.counting(area({status: 'ENTRY_DELAY'}))).toBe(true);
+        expect(m.counting(area({status: 'ARMED_FULL'}))).toBe(false);
+    });
+    it('writes a time of day, with the date when it is another day\'s', () => {
+        const at = new Date(2026, 10, 28, 21, 14, 5);
+        const now = new Date(2026, 10, 28, 23, 0, 0).getTime();
+        expect(m.clock(at.toISOString(), 'de', now)).toBe('21:14:05');
+        expect(m.clock(at.toISOString(), 'en', now)).toBe('21:14:05');
+        expect(m.clock(at.toISOString(), 'de', now + 86_400_000)).toBe('28.11.2026 21:14:05');
+        expect(m.clock(at.toISOString(), 'en', now + 86_400_000)).toBe('28/11/2026 21:14:05');
+        expect(m.clock(new Date(2025, 10, 28, 21, 14, 5).toISOString(), 'en', now)).toBe('28/11/2025 21:14:05');
+        expect(m.clock(new Date(2026, 9, 28, 21, 14, 5).toISOString(), 'en', now)).toBe('28/10/2026 21:14:05');
+        expect(m.clock(undefined, 'de', now)).toBe('');
+        expect(m.clock('nonsense', 'de', now)).toBe('');
+    });
+    it('says how long ago, and how long', () => {
+        const ago = (s: number) => m.ago(new Date(NOW - s * 1000).toISOString(), NOW, t);
+        expect([0, 12, 59, 60, 3599, 3600, 86399, 86400, 200000].map(ago)).toEqual(['0 s ago', '12 s ago', '59 s ago', '1 min ago', '59 min ago', '1 h ago', '23 h ago', '1 d ago', '2 d ago']);
+        expect(ago(-5)).toBe('0 s ago');
+        expect(m.ago(undefined, NOW, t)).toBe('');
+        expect(m.ago('nonsense', NOW, t)).toBe('');
+        expect([0, 30, 60, 90, 180, 3600, 3690, 7205].map((s) => m.span(s, t))).toEqual(['0 s', '30 s', '1 min', '1 min 30 s', '3 min', '1 h', '1 h 1 min 30 s', '2 h 5 s']);
+    });
+});
+
+describe('readiness', () => {
+    const open = {datapoint: 'HmIP-RF/W:1/STATE', label: 'Fenster Küche', reason: 'open'};
+    const door = {datapoint: 'HmIP-RF/A:1/STATE', label: 'Haustür', reason: 'open'};
+    const away = {datapoint: 'HmIP-RF/M:1/MOTION', label: 'Bewegung Flur', reason: 'unreachable'};
+    it('says "ready", or how many sensors are in the way, and names them in the tooltip', () => {
+        expect(m.readiness(area(), t)).toEqual({ready: true, text: 'Ready', title: 'Ready'});
+        expect(m.readiness(area({blockers: {perimeter: [open], full: [open]}}), t)).toEqual({ready: false, text: 'Not ready: 1 sensor open', title: 'Fenster Küche (open)'});
+        expect(m.readiness(area({blockers: {perimeter: [open, door], full: [open, door]}}), t).text).toBe('Not ready: 2 sensors open');
+        expect(m.readiness(area({blockers: {perimeter: [open], full: [open, away]}}), t)).toEqual({ready: false, text: 'Not ready: 2 sensors not in order', title: 'Fenster Küche (open), Bewegung Flur (unreachable)'});
+        // (what blocks the perimeter alone - a file can say so - is shown too)
+        expect(m.readiness(area({blockers: {perimeter: [open, door], full: [away]}}), t).title).toBe('Fenster Küche (open), Haustür (open)');
+        expect(m.readiness(area({blockers: {perimeter: [], full: [away]}}), t)).toEqual({ready: false, text: 'Full protection not ready: 1 sensor not in order', title: 'Bewegung Flur (unreachable)'});
+        expect(m.readiness(area({blockers: {}}), t).ready).toBe(true);
+        // a hazard alarm in a disarmed area: the area can still be armed
+        expect(m.readiness(area({status: 'TRIGGERED', level: ''}), t).text).toBe('Ready');
+    });
+    it('says what is left out while the area is armed', () => {
+        const armed = (sensors: SensorView[]) => m.readiness(area({status: 'ARMED_FULL', level: 'full', sensors}), t);
+        expect(armed([sensor()])).toEqual({ready: true, text: 'All sensors are watched', title: 'All sensors are watched'});
+        expect(armed([sensor({bypassed: true}), sensor({label: 'Fenster', bypassed: true})]).text).toBe('Bypassed: Haustür, Fenster');
+        expect(armed([sensor({bypassed: true}), sensor({label: 'Bad', waiting: true})])).toMatchObject({ready: false, text: 'Bypassed: Haustür · Not watched yet: Bad'});
+        expect(m.readiness(area({status: 'TRIGGERED', level: 'full', sensors: [sensor({waiting: true})]}), t).text).toBe('Not watched yet: Haustür');
+    });
+    it('knows the reasons and compares lists', () => {
+        expect(['open', 'unknown', 'tamper', 'unreachable', 'interface', 'other'].map((r) => m.reasonLabel(r, t))).toEqual(['open', 'no value yet', 'tamper', 'unreachable', 'interface down', 'other']);
+        expect(m.blockersOf(area({blockers: {full: [open]}}), 'full')).toEqual([open]);
+        expect(m.blockersOf(area({blockers: {}}), 'full')).toEqual([]);
+        expect(m.sameBlockers([open, door], [door, open])).toBe(true);
+        expect(m.sameBlockers([open], [door])).toBe(false);
+        expect(m.sameBlockers([], [])).toBe(true);
+    });
+});
+
+describe('the alarm', () => {
+    const memory = {first: {kind: 'intrusion', sensor: 'Haustür', at: '2026-11-28T20:00:00Z'}, more: [{kind: 'intrusion', sensor: 'Flur', at: '2026-11-28T20:00:01Z'}], dropped: 2};
+    it('names its kind and its sensor', () => {
+        expect(['intrusion', 'tamper', 'panic', 'hazard', 'x'].map((k) => m.alarmKindLabel(k, t))).toEqual(['Intrusion', 'Tamper', 'Panic', 'Hazard', 'x']);
+        expect(m.activationName(memory.first, t)).toBe('Haustür');
+        expect(m.activationName({kind: 'panic', sensor: 'panic (user:anna)', at: ''}, t)).toBe('Panic button on the page or a program');
+        expect(m.furtherActivations(memory)).toBe(3);
+    });
+    it('can be silenced while it sounds or lights, and runs until its time is over', () => {
+        expect(m.canSilence(area({sounding: true}))).toBe(true);
+        expect(m.canSilence(area({lit: true}))).toBe(true);
+        expect(m.canSilence(area({sounding: true, silenced: true}))).toBe(false);
+        expect(m.canSilence(area())).toBe(false);
+        expect(m.alarmRuns(area({status: 'TRIGGERED'}))).toBe(true);
+        expect(m.alarmRuns(area({lit: true}))).toBe(true);
+        expect(m.alarmRuns(area({sounding: true}))).toBe(true);
+        expect(m.alarmRuns(area({alarm: memory}))).toBe(false);
+        expect(m.openAlarms(overview([area({alarm: memory}), area(), area({alarm: memory})]))).toBe(2);
+        expect(m.openAlarms(null)).toBe(0);
+    });
+});
+
+describe('sensors', () => {
+    it('have a kind and a state in words', () => {
+        expect([...m.SENSOR_KINDS, 'x'].map((k) => m.sensorKindLabel(k, t))).toEqual(['Door', 'Window', 'Motion', 'Tamper', 'Hazard (smoke, water)', 'Panic', 'x']);
+        const state = (over: Partial<SensorView>) => m.sensorState(sensor(over), t);
+        expect(state({})).toEqual({text: 'closed', look: 'quiet'});
+        expect(state({active: true})).toEqual({text: 'open', look: 'active'});
+        expect(state({kind: 'window', active: true}).text).toBe('open');
+        expect(state({kind: 'motion', active: true})).toEqual({text: 'motion', look: 'active'});
+        expect(state({kind: 'motion'})).toEqual({text: 'quiet', look: 'quiet'});
+        expect(state({kind: 'hazard', active: true})).toEqual({text: 'active', look: 'active'});
+        expect(state({known: false})).toEqual({text: 'no value yet', look: 'unknown'});
+        expect(state({unreachable: true, known: false})).toEqual({text: 'unreachable', look: 'trouble'});
+        expect(state({tamper: true, unreachable: true})).toEqual({text: 'tamper', look: 'trouble'});
+    });
+    it('are set up by their kind', () => {
+        expect(['door', 'window', 'tamper', 'motion', 'hazard', 'panic'].map(m.defaultLevels)).toEqual([['perimeter', 'full'], ['perimeter', 'full'], ['perimeter', 'full'], ['full'], [], []]);
+        expect(m.alwaysKind('hazard') && m.alwaysKind('panic') && !m.alwaysKind('door')).toBe(true);
+        const s = m.sensorFromProposal('HmIP-RF/A:1', 'Haustür', {datapoint: 'STATE', kind: 'window', levels: ['perimeter', 'full'], active: ['OPEN']});
+        expect(s).toEqual({datapoint: 'HmIP-RF/A:1/STATE', name: 'Haustür', kind: 'window', levels: ['perimeter', 'full'], entry_delay: false, always: false, may_be_open: false, silent: false, active: ['OPEN']});
+        // what a kind cannot have is taken away
+        const all = {...s, entry_delay: true, always: true, may_be_open: true, silent: true};
+        expect(m.fitSensor({...all, kind: 'hazard'})).toMatchObject({levels: [], entry_delay: false, always: false, may_be_open: false, silent: false});
+        expect(m.fitSensor({...all, kind: 'panic'})).toMatchObject({levels: [], always: false, silent: true});
+        expect(m.fitSensor({...all, kind: 'door'})).toMatchObject({levels: [], always: true, entry_delay: false, may_be_open: false, silent: false});
+        expect(m.fitSensor({...all, always: false, kind: 'tamper'})).toMatchObject({levels: ['perimeter', 'full'], entry_delay: false, may_be_open: false});
+        expect(m.fitSensor({...all, always: false, kind: 'door'})).toMatchObject({levels: ['perimeter', 'full'], entry_delay: true, may_be_open: true, silent: false});
+        // (the sensor that was given is not changed)
+        expect(all.levels).toEqual(['perimeter', 'full']);
+    });
+    it('name their active values in a field', () => {
+        expect(m.activeText(['OPEN', 2, true])).toBe('OPEN, 2, true');
+        expect(m.parseActive(' OPEN, 2 ,true,false, -1.5,, TILTED ')).toEqual(['OPEN', 2, true, false, -1.5, 'TILTED']);
+        expect(m.parseActive('')).toEqual([]);
+        expect(m.channelOf('HmIP-RF/A:1/STATE')).toBe('HmIP-RF/A:1');
+        expect(m.channelOf('nonsense')).toBe('nonsense');
+        expect([m.deviceOf('HmIP-RF/A:1/STATE'), m.deviceOf('HmIP-RF/A:3'), m.deviceOf('HmIP-RF/A')]).toEqual(['HmIP-RF/A', 'HmIP-RF/A', 'HmIP-RF/A']);
+    });
+});
+
+describe('the picker', () => {
+    const devices: Device[] = [
+        {interface: 'HmIP-RF', address: 'A', name: 'Kontakt', type: 'HMIP-SWDO', channels: [{address: 'A:1', name: 'Haustür', type: 'SHUTTER_CONTACT', rooms: ['Flur'], sensors: [{datapoint: 'STATE', kind: 'window', levels: [], active: []}]}]},
+        {interface: 'HmIP-RF', address: 'B', type: 'HmIP-ASIR', channels: [{address: 'B:3', type: 'ALARM_SWITCH_VIRTUAL_RECEIVER', output: {types: ['siren'], tones: ['DISABLE_ACOUSTIC_SIGNAL', 'FREQUENCY_RISING']}}]},
+        {interface: 'BidCos-RF', address: 'C', name: 'Taster', type: 'HM-PB', channels: [{address: 'C:1', type: 'KEY', sensors: [], output: {types: [], reason: 'no-on-time'}}]},
+    ];
+    it('lists the channels that can be what is looked for, with their names', () => {
+        expect(m.candidates(devices, 'sensor', '')).toEqual([{channel: 'HmIP-RF/A:1', name: 'Haustür', device: 'Kontakt · HMIP-SWDO', type: 'SHUTTER_CONTACT', rooms: 'Flur', sensors: devices[0]!.channels[0]!.sensors, output: null}]);
+        const out = m.candidates(devices, 'output', '');
+        // a channel without a name has its device's, a device without one its address
+        expect(out.map((c) => [c.channel, c.name, c.device])).toEqual([['HmIP-RF/B:3', 'B:3', 'HmIP-ASIR'], ['BidCos-RF/C:1', 'Taster', 'Taster · HM-PB']]);
+    });
+    it('searches names, types, rooms and addresses', () => {
+        for (const q of ['haust', 'FLUR', 'swdo', 'shutter', ' A:1 ', 'kontakt']) expect(m.candidates(devices, 'sensor', q), q).toHaveLength(1);
+        expect(m.candidates(devices, 'sensor', 'sirene')).toEqual([]);
+        expect(m.candidates(devices, 'output', 'asir')).toHaveLength(1);
+    });
+});
+
+describe('outputs', () => {
+    it('have a type and a state in words', () => {
+        expect([...m.OUTPUT_TYPES, 'x'].map((k) => m.outputTypeLabel(k, t))).toEqual(['Siren', 'Light', 'Switch', 'x']);
+        const state = (over: Partial<OutputView>) => m.outputState(output(over), t);
+        expect(state({})).toEqual({text: 'off', look: 'quiet'});
+        expect(state({acoustic: true, optical: true})).toEqual({text: 'sound and light', look: 'active'});
+        expect(state({acoustic: true})).toEqual({text: 'sounding', look: 'active'});
+        expect(state({optical: true})).toEqual({text: 'light on', look: 'active'});
+        expect(state({testing: true, acoustic: true})).toEqual({text: 'test running', look: 'test'});
+        expect(state({unreachable: true, testing: true})).toEqual({text: 'unreachable', look: 'trouble'});
+        expect(state({failed: 'no answer', unreachable: true})).toEqual({text: 'failed', look: 'trouble'});
+    });
+    it('are tested only while the area is disarmed and no alarm runs', () => {
+        expect(m.canTest(area())).toBe(true);
+        expect(m.canTest(area({status: 'ARMED_FULL'}))).toBe(false);
+        expect(m.canTest(area({lit: true}))).toBe(false);
+        expect(m.canTest(area({sounding: true}))).toBe(false);
+        expect(m.canTest(area({silenced: true}))).toBe(false);
+    });
+    it('are set up by their type', () => {
+        expect(m.newOutput('HmIP-RF/B:3', 'Sirene', {types: ['siren']})).toEqual({channel: 'HmIP-RF/B:3', name: 'Sirene', type: 'siren', on: ['intrusion', 'tamper', 'panic', 'hazard'], not_when_silent: false, confirm: false, values: {}});
+        expect(m.newOutput('x', '', {types: ['light', 'switch']}).type).toBe('light');
+        expect(m.newOutput('x', '', {types: []}).type).toBe('switch');
+        const all = {...m.newOutput('x', '', {types: ['siren']}), confirm: true, not_when_silent: true, values: {ACOUSTIC_ALARM_SELECTION: 'A', OPTICAL_ALARM_SELECTION: 'B', LEVEL: 0.5}};
+        expect(m.fitOutput(all)).toMatchObject({confirm: true, not_when_silent: true, values: {ACOUSTIC_ALARM_SELECTION: 'A', OPTICAL_ALARM_SELECTION: 'B'}});
+        expect(m.fitOutput(all).values.LEVEL).toBeUndefined();
+        expect(m.fitOutput({...all, type: 'light'})).toMatchObject({confirm: false, not_when_silent: true, values: {LEVEL: 0.5}});
+        expect(Object.keys(m.fitOutput({...all, type: 'light'}).values)).toEqual(['LEVEL']);
+        expect(m.fitOutput({...all, type: 'switch'})).toMatchObject({confirm: false, not_when_silent: false});
+        expect(Object.keys(all.values)).toHaveLength(3);
+        expect(m.choices(['DISABLE_ACOUSTIC_SIGNAL', 'FREQUENCY_RISING', 'FREQUENCY_FALLING'])).toEqual(['FREQUENCY_RISING', 'FREQUENCY_FALLING']);
+        expect(m.choices(undefined)).toEqual([]);
+        expect(m.entryLabel('BLINKING_ALTERNATELY_REPEATING')).toBe('Blinking alternately repeating');
+    });
+});
+
+describe('an area\'s settings', () => {
+    it('start with the defaults', () => {
+        expect(m.newArea()).toMatchObject({name: '', exit_delay: {perimeter: 0, full: 30}, entry_delay: 30, alarm_duration: 180, light_duration: 3600, alarms_per_arming: 3, silent: false, sensors: [], outputs: []});
+        const a = m.newArea();
+        const b = m.cloneArea(a);
+        b.exit_delay.full = 5;
+        b.sensors.push(m.sensorFromProposal('x', '', {datapoint: 'STATE', kind: 'door', levels: [], active: []}));
+        expect([a.exit_delay.full, a.sensors.length]).toEqual([30, 0]);
+    });
+    it('are held to the model\'s limits, each field by itself', () => {
+        const check = (over: Partial<AreaConfig>, others: string[] = []) => m.checkArea({...m.newArea(), name: 'Haus', ...over}, others, t);
+        expect(check({})).toEqual({});
+        expect(check({name: '  '})).toEqual({name: 'A name is needed.'});
+        expect(check({name: 'x'.repeat(81)})).toEqual({name: 'At most 80 characters.'});
+        expect(check({name: 'ü'.repeat(80)})).toEqual({});
+        expect(check({name: ' haus '}, ['Garage', 'HAUS'])).toEqual({name: 'An area with this name exists.'});
+        expect(check({exit_delay: {perimeter: -1, full: 301}})).toEqual({exit_perimeter: 'A whole number from 0 to 300.', exit_full: 'A whole number from 0 to 300.'});
+        expect(check({entry_delay: 1.5})).toEqual({entry_delay: 'A whole number from 0 to 300.'});
+        expect(check({entry_delay: null as unknown as number})).toEqual({entry_delay: 'A whole number from 0 to 300.'});
+        expect(check({alarm_duration: 19})).toEqual({alarm_duration: 'A whole number from 20 to 600.'});
+        expect(check({alarm_duration: 601}).alarm_duration).toBe('A whole number from 20 to 600.');
+        expect(check({light_duration: 30})).toEqual({light_duration: 'A whole number from 1 to 60.'});
+        expect(check({light_duration: 3660})).toEqual({light_duration: 'A whole number from 1 to 60.'});
+        expect(check({alarm_duration: 600, light_duration: 300})).toEqual({light_duration: 'Not shorter than the alarm duration.'});
+        expect(check({alarms_per_arming: 0})).toEqual({alarms_per_arming: 'A whole number from 1 to 10.'});
+        expect(check({alarms_per_arming: 11})).toEqual({alarms_per_arming: 'A whole number from 1 to 10.'});
+    });
+    it('shows the area the address names, else the first', () => {
+        const areas = [area({key: 'garage'}), area({key: 'haus'})];
+        expect(m.pickArea(areas, 'haus')!.key).toBe('haus');
+        expect(m.pickArea(areas, 'nowhere')!.key).toBe('garage');
+        expect(m.pickArea(areas, '')!.key).toBe('garage');
+        expect(m.pickArea([], 'haus')).toBeNull();
+    });
+});
+
+describe('warnings', () => {
+    it('name what is not in order, the gravest first, each device once', () => {
+        const haus = area({
+            state_lost: true, unsaved: 'state: disk full', interfaces_down: ['BidCos-RF'],
+            sensors: [
+                sensor({low_battery: true}),
+                sensor({datapoint: 'HmIP-RF/A:1/SABOTAGE', label: 'Haustür Sabotage', low_battery: true, tamper: true}),
+                sensor({datapoint: 'HmIP-RF/M:1/MOTION', label: 'Flur', unreachable: true, known: false}),
+                sensor({datapoint: 'BidCos-RF/K:1/STATE', label: 'Keller', known: false}),
+            ],
+            outputs: [output({failed: 'no answer', unreachable: true}), output({channel: 'HmIP-RF/L:4', label: 'Licht', unreachable: true, low_battery: true})],
+        });
+        const garage = area({key: 'garage', name: 'Garage', sensors: [sensor({datapoint: 'HmIP-RF/G:1/STATE', label: 'Tor', known: false}), sensor({datapoint: 'HmIP-RF/M:1/MOTION', label: 'Flur', unreachable: true})]});
+        const list = m.warnings(overview([haus, garage], {bad_files: [{path: 'areas/x.yaml', error: 'line 3'}]}), t);
+        expect(list.map((w) => `${w.kind}|${w.area}|${w.text}`)).toEqual([
+            'file||The file areas/x.yaml is not used: line 3',
+            'state|Haus|The state that was kept could not be read: the area started disarmed.',
+            'state|Haus|The state could not be written: state: disk full',
+            'interface|Haus|The interface BidCos-RF is not connected: its sensors are not watched.',
+            'output|Haus|Sirene: the last command failed (no answer)',
+            'unreachable|Haus|Licht is unreachable',
+            'tamper|Haus|Haustür Sabotage: tamper contact open',
+            'unreachable|Haus|Flur is unreachable',
+            // (a sensor of an interface that is down is not named again; one of another area is)
+            'unknown|Garage|Tor: no value yet',
+            'battery|Haus|Haustür: battery low',
+            'battery|Haus|Licht: battery low',
+        ]);
+        expect(m.warnings(overview([area({sensors: [sensor()], outputs: [output()]})]), t)).toEqual([]);
+    });
+});
+
+describe('the log', () => {
+    const entry = (event: string, over: Partial<LogEntry> = {}): LogEntry => ({area: 'haus', area_name: 'Haus', seq: 1, time: '2026-11-28T20:00:00Z', event, status: 'DISARMED', ...over});
+    it('says every event in words', () => {
+        const text = (event: string, over: Partial<LogEntry> = {}) => m.logText(entry(event, {sensors: ['Haustür', 'Flur'], kind: 'intrusion', detail: 'why', ...over}), t);
+        expect(text('exit_delay')).toBe('Exit delay started');
+        expect(text('armed', {status: 'ARMED_FULL'})).toBe('Armed: Full protection');
+        expect(text('armed', {status: 'ARMED_PERIMETER'})).toBe('Armed: Perimeter');
+        expect(text('armed', {status: 'TRIGGERED'})).toBe('Armed');
+        expect(text('disarmed')).toBe('Disarmed');
+        expect(text('refused')).toBe('Refused: why');
+        expect(text('refused', {detail: undefined})).toBe('Refused: ');
+        expect(text('bypassed')).toBe('Armed anyway - bypassed: Haustür, Flur');
+        expect(text('waiting')).toBe('Not in order at arming, watched once it is: Haustür, Flur');
+        expect(text('watched')).toBe('Watched again: Haustür, Flur');
+        expect(text('entry_delay')).toBe('Entry delay started: Haustür, Flur');
+        expect(text('alarm')).toBe('Alarm (Intrusion): Haustür, Flur');
+        expect(text('alarm', {kind: undefined, sensors: undefined})).toBe('Alarm (): ');
+        expect(text('alarm_more', {kind: 'hazard'})).toBe('Further activation (Hazard): Haustür, Flur');
+        expect(text('alarm_more', {kind: undefined})).toBe('Further activation (): Haustür, Flur');
+        expect(text('alarm_not_sounded')).toBe('Activation without a new signal (Intrusion): Haustür, Flur');
+        expect(text('alarm_not_sounded', {kind: undefined})).toBe('Activation without a new signal (): Haustür, Flur');
+        expect(text('alarm_duration_over')).toBe('The alarm duration is over');
+        expect(text('light_duration_over')).toBe('The light duration is over');
+        expect(text('silenced')).toBe('Siren silenced');
+        expect(text('acknowledged')).toBe('Alarm acknowledged');
+        expect(text('tamper')).toBe('Tamper contact open: Haustür, Flur');
+        expect(text('tamper_end')).toBe('Tamper contact closed: Haustür, Flur');
+        expect(text('unreachable')).toBe('Unreachable: Haustür, Flur');
+        expect(text('reachable')).toBe('Reachable again: Haustür, Flur');
+        expect(text('low_battery')).toBe('Battery low: Haustür, Flur');
+        expect(text('battery_ok')).toBe('Battery in order again: Haustür, Flur');
+        expect(text('interface_down', {sensors: ['HmIP-RF']})).toBe('Interface not connected: HmIP-RF');
+        expect(text('interface_up', {sensors: ['HmIP-RF']})).toBe('Interface connected again: HmIP-RF');
+        expect(text('output_failed', {sensors: ['Sirene']})).toBe('Output failed: Sirene (why)');
+        expect(text('output_failed', {sensors: ['Sirene'], detail: undefined})).toBe('Output failed: Sirene ()');
+        expect(text('output_ok', {sensors: ['Sirene']})).toBe('Output answers again: Sirene');
+        expect(text('output_test', {sensors: ['Sirene']})).toBe('Output tested: Sirene');
+        expect(text('resumed')).toBe('The service started');
+        expect(text('state_lost')).toBe('The state that was kept could not be read');
+        expect(text('config_changed')).toBe('The settings were changed');
+        expect(text('something_new')).toBe('something_new');
+    });
+    it('sorts events into what they are about', () => {
+        expect(['alarm', 'silenced', 'entry_delay', 'armed', 'bypassed', 'refused', 'low_battery', 'output_failed', 'interface_down', 'config_changed', 'output_test', 'something_new'].map(m.logCategory)).toEqual([
+            'alarm', 'alarm', 'alarm', 'arming', 'arming', 'arming', 'trouble', 'trouble', 'trouble', 'settings', 'settings', 'trouble',
+        ]);
+        const list = [entry('alarm'), entry('armed'), entry('low_battery')];
+        expect(m.filterLog(list, 'alarm')).toEqual([list[0]]);
+        expect(m.filterLog(list, '')).toBe(list);
+    });
+    it('names who gave a command', () => {
+        expect(['user:anna', 'user', 'program:Schlüsselbund', 'program', 'rpc:hm2mqtt', 'rpc', 'other:x', '', undefined].map((s) => m.sourceLabel(s, t))).toEqual([
+            'anna', 'a person on the page', 'program Schlüsselbund', 'a program', 'interface client hm2mqtt', 'an interface client', 'other:x', '', '',
+        ]);
+    });
+    it('exports as CSV, with cells a spreadsheet takes as text', () => {
+        const csv = m.logCsv([entry('alarm', {kind: 'intrusion', sensors: ['Haustür', 'Flur'], status: 'TRIGGERED', source: 'user:anna'}), entry('armed', {area_name: '=SUM(A1)', status: 'ARMED_FULL', source: 'program:"x"'})], t);
+        expect(csv.split('\r\n')).toEqual([
+            'Time,Area,Event,By,State',
+            '2026-11-28T20:00:00Z,Haus,"Alarm (Intrusion): Haustür, Flur",anna,Alarm',
+            '2026-11-28T20:00:00Z,\'=SUM(A1),Armed: Full protection,"program ""x""",Full protection',
+            '',
+        ]);
+    });
+});
+
+describe('refusals', () => {
+    it('are said in the page\'s words where the page knows the code', () => {
+        expect(['already-armed', 'not-disarmed', 'forbidden', 'session-invalid', 'name-taken', 'system-unreachable', 'not-found'].map((c) => m.errorText(c, 'x', t))).toEqual([
+            'The area is armed at the other level: disarm first.',
+            'Only while the area is disarmed and no alarm is running.',
+            'This login may not do that.',
+            'The login has expired: log in to the system again.',
+            'An area with this name exists.',
+            'The system does not answer: the devices could not be checked. Nothing was saved.',
+            'This is not there any more.',
+        ]);
+        expect(m.errorText('invalid', 'alarm_duration must be from 20s to 10min', t)).toBe('alarm_duration must be from 20s to 10min');
+    });
+    it('are said at the sensor or the output they are about', () => {
+        const result = {error: 'x', problems: [{sensor: 'HmIP-RF/A:1/STATE', error: 'no such value'}, {output: 'HmIP-RF/B:3', error: 'no on-time'}]};
+        expect(m.problemAt(result, 'HmIP-RF/A:1/STATE')).toBe('no such value');
+        expect(m.problemAt(result, 'HmIP-RF/B:3')).toBe('no on-time');
+        expect(m.problemAt(result, 'HmIP-RF/C:1')).toBe('');
+        expect(m.problemAt({error: 'x'}, 'HmIP-RF/C:1')).toBe('');
+        expect(m.problemAt(null, 'HmIP-RF/C:1')).toBe('');
+    });
+});

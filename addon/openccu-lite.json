@@ -14,21 +14,23 @@
   },
   "ui": {
     "icon": "alarm/www/icon.svg",
-    "icon_dark": "alarm/www/icon-dark.svg"
+    "icon_dark": "alarm/www/icon-dark.svg",
+    "settings_url": "/addons/alarm/",
+    "session_header": true
   },
   "runtime": {
     "daemon": true,
     "needs": ["rfd", "hmipserver"],
     "capabilities": [],
     "ports": [],
-    "api_scopes": ["rpc:operate"],
+    "api_scopes": ["rpc:operate", "meta:read"],
     "note": {
-      "de": "In Entwicklung: Zustandsautomat und Geräteanbindung, noch ohne Seite. Liest Melder und schaltet Signalgeber; öffnet keinen Port, braucht kein Zusatzrecht und kontaktiert nichts außerhalb des Systems.",
-      "en": "In development: the state machine and the device integration, no page yet. Reads sensors and switches outputs; opens no port, needs no privilege and contacts nothing outside the system."
+      "de": "In Entwicklung. Bereiche mit Hüllschutz und Vollschutz, Eingangs- und Ausgangsverzögerung, Sirenen und Lichter mit Zeitbegrenzung, Alarmspeicher und Alarmprotokoll; die Übersicht zeigt jeden Bereich auf einen Blick. Keine zertifizierte Alarmanlage: kein Alarm, solange das System oder das Addon nicht läuft.",
+      "en": "In development. Areas with perimeter and full protection, entry and exit delay, sirens and lights with a time limit, alarm memory and alarm log; the dashboard shows every area at a glance. No certified alarm system: no alarm while the system or the addon is not running."
     },
     "technical": {
-      "de": "Liest die Werte der Melder, die in Ihren Bereichen eingetragen sind, sowie Sabotagekontakt, Erreichbarkeit und Batteriezustand ihrer Geräte und den Duty Cycle der Funkmodule, und schaltet die eingetragenen Signalgeber: Sirenen, Lichter und Schalter, immer mit Zeitbegrenzung (rpc:operate). Startet nach den Schnittstellenprozessen. Öffnet keinen Port und kontaktiert nichts außerhalb des Systems.",
-      "en": "Reads the values of the sensors entered in your areas, the tamper contact, reachability and battery state of their devices and the radio modules' duty cycle, and switches the outputs entered there: sirens, lights and switches, always with a time limit (rpc:operate). Starts after the interface processes. Opens no port and contacts nothing outside the system."
+      "de": "Öffnet keinen Port im Netz und braucht kein Zusatzrecht. Liest die Werte der Melder, die in Ihren Bereichen eingetragen sind, sowie Sabotagekontakt, Erreichbarkeit und Batteriezustand ihrer Geräte und den Duty Cycle der Funkmodule, und schaltet die eingetragenen Signalgeber: Sirenen, Lichter und Schalter, immer mit Zeitbegrenzung (rpc:operate); liest die Namen der Geräte für die Auswahl von Meldern und Signalgebern (meta:read). Die Seite liegt hinter der Anmeldung des Systems: Lesen zeigt die Übersicht, Bedienen schaltet scharf und unscharf, nur Administrieren ändert Bereiche. Startet nach den Schnittstellenprozessen. Kontaktiert nichts außerhalb des Systems.",
+      "en": "Opens no port to the network and needs no privilege. Reads the values of the sensors entered in your areas, the tamper contact, reachability and battery state of their devices and the radio modules' duty cycle, and switches the outputs entered there: sirens, lights and switches, always with a time limit (rpc:operate); reads the devices' names for the choice of sensors and outputs (meta:read). The page is behind the system's login: reading shows the dashboard, operating arms and disarms, only administering changes areas. Starts after the interface processes. Contacts nothing outside the system."
     }
   }
 }

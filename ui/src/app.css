@@ -1,0 +1,1756 @@
+/* The page's own rules on top of occulite-ui's tokens. The chrome - the bar, the forms, the
+   tables - is the kit's and homematic-manager's; the dashboard has a colour of its own for each
+   state of an area (the --alm- tokens below, light and dark). Nothing changes its box with its
+   state: the cards' lines, the pills and the buttons keep their size whatever they say. */
+
+:root {
+    /* one colour per state: the ring, the card's tint, the pill */
+    --alm-disarmed: #66727f;
+    --alm-arming: #b87200;
+    --alm-perimeter: #0b8793;
+    --alm-full: #3559c7;
+    --alm-entry: #cf5208;
+    --alm-alarm: #cc2030;
+    /* text on a surface painted in a state's colour */
+    --alm-on-tone: #ffffff;
+    --alm-card-bg: #ffffff;
+    --alm-card-shadow: 0 1px 2px rgb(15 23 42 / 6%), 0 6px 20px rgb(15 23 42 / 6%);
+    --alm-tint: 7%;
+    --alm-radius: 14px;
+    --alm-tone: var(--alm-disarmed);
+}
+
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme='light']) {
+        --alm-disarmed: #8d97a6;
+        --alm-arming: #e4a62c;
+        --alm-perimeter: #3cc4c1;
+        --alm-full: #7f9dff;
+        --alm-entry: #ff8b4d;
+        --alm-alarm: #ff6464;
+        --alm-on-tone: #14171c;
+        --alm-card-bg: #20252e;
+        --alm-card-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 24px rgb(0 0 0 / 28%);
+        --alm-tint: 11%;
+    }
+}
+
+:root[data-theme='dark'] {
+    --alm-disarmed: #8d97a6;
+    --alm-arming: #e4a62c;
+    --alm-perimeter: #3cc4c1;
+    --alm-full: #7f9dff;
+    --alm-entry: #ff8b4d;
+    --alm-alarm: #ff6464;
+    --alm-on-tone: #14171c;
+    --alm-card-bg: #20252e;
+    --alm-card-shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 8px 24px rgb(0 0 0 / 28%);
+    --alm-tint: 11%;
+}
+
+[data-tone='disarmed'] { --alm-tone: var(--alm-disarmed); }
+[data-tone='arming'] { --alm-tone: var(--alm-arming); }
+[data-tone='perimeter'] { --alm-tone: var(--alm-perimeter); }
+[data-tone='full'] { --alm-tone: var(--alm-full); }
+[data-tone='entry'] { --alm-tone: var(--alm-entry); }
+[data-tone='alarm'] { --alm-tone: var(--alm-alarm); }
+
+html,
+body,
+#app {
+    height: 100%;
+    margin: 0;
+}
+
+.alm-app {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+}
+
+/* The bar is homematic-manager's: one flat line of the kit's header height with a hairline under
+   it, the tabs as tall as the bar (the kit's Tabs stretch and lie on the hairline), every other
+   item in the middle of it. Nothing wraps: the tabs give way and scroll in their own strip. */
+.alm-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    box-sizing: border-box;
+    height: var(--hmm-header-height, 36px);
+    padding: 0 10px;
+    background: var(--hmm-header-bg);
+    border-bottom: 1px solid var(--hmm-border);
+    flex: 0 0 auto;
+}
+
+.alm-header h1 {
+    flex: none;
+    font-size: 1.05rem;
+    font-weight: 600;
+    line-height: 1;
+    margin: 0 4px 0 0;
+}
+
+.alm-header .hmm-tabs {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow-x: auto;
+    /* a scroll bar would take its height from the tabs; they scroll by touch, wheel and keys */
+    scrollbar-width: none;
+}
+
+.alm-header .hmm-tab {
+    flex: none;
+}
+
+.alm-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    /* gives way before the bar grows: the version is cut (its tooltip says it), the rest keeps its box */
+    flex: 0 1 auto;
+    min-width: 0;
+    margin-left: auto;
+}
+
+.alm-header-actions > :not(.alm-header-version) {
+    flex: none;
+}
+
+.alm-header-version {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 11rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--hmm-fg-muted, inherit);
+    font-size: var(--hmm-font-size-small, 0.9em);
+}
+
+/* the ?-link takes a toolbar button's box in the bar, so it stands in line with the theme switch */
+.alm-header-actions .alm-helplink {
+    width: 24px;
+    height: 24px;
+    box-sizing: border-box;
+    border-radius: var(--hmm-radius, 3px);
+    font-size: inherit;
+}
+
+/* the count of alarms that are not acknowledged: its place is kept while there is none */
+.alm-alarm-badge {
+    border: 1px solid var(--alm-alarm);
+    color: var(--alm-on-tone);
+    background: var(--alm-alarm);
+    border-radius: 999px;
+    box-sizing: border-box;
+    height: 24px;
+    padding: 0 10px;
+    min-width: 6.5rem;
+    white-space: nowrap;
+    font: inherit;
+    font-size: 0.85em;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.alm-alarm-badge.alm-alarm-badge-none {
+    visibility: hidden;
+}
+
+/* Below the width homematic-manager is made for, the bar is two lines of the same height: the
+   name and the page's items, then the tabs over the whole width. */
+@media (max-width: 64rem) {
+    .alm-header {
+        flex-wrap: wrap;
+        height: auto;
+        row-gap: 0;
+    }
+
+    .alm-header h1,
+    .alm-header-actions {
+        display: flex;
+        align-items: center;
+        height: calc(var(--hmm-header-height, 36px) - 1px);
+    }
+
+    .alm-header .hmm-tabs {
+        order: 3;
+        flex: 0 0 100%;
+        /* the hairline between the two lines, then tabs as tall as the bar's */
+        height: calc(var(--hmm-header-height, 36px) + 1px);
+        box-sizing: border-box;
+        border-top: 1px solid var(--hmm-border);
+    }
+}
+
+.alm-spacer {
+    flex: 1;
+}
+
+.alm-page {
+    flex: 1;
+    min-height: 0;
+    padding: 10px 10px 24px;
+    overflow: auto;
+}
+
+.alm-page[data-testid='page-dashboard'] {
+    background: var(--hmm-bg-sunken);
+    padding: 16px 16px 32px;
+}
+
+.alm-banner {
+    margin: 6px 10px 0;
+    padding: 6px 10px;
+    border: 1px solid var(--hmm-error, #c33);
+    border-radius: var(--hmm-radius, 4px);
+}
+
+.alm-muted {
+    color: var(--hmm-fg-muted, inherit);
+}
+
+.alm-notice {
+    margin: 0 0 10px;
+    padding: 6px 10px;
+    border-left: 3px solid var(--hmm-accent, #2a7de1);
+    background: var(--hmm-bg-sunken, transparent);
+}
+
+.alm-error {
+    margin: 0 0 8px;
+    padding: 6px 10px;
+    border-left: 3px solid var(--hmm-error);
+    background: color-mix(in srgb, var(--hmm-error) 8%, transparent);
+    color: var(--hmm-fg);
+    overflow-wrap: anywhere;
+}
+
+button.alm-primary,
+a.alm-primary,
+button.alm-primary:hover:not(:disabled) {
+    background: var(--hmm-accent, #0070c1);
+    color: var(--hmm-accent-fg, #fff);
+    border-color: transparent;
+}
+
+button.alm-danger {
+    background: var(--hmm-error, #c33);
+    color: var(--alm-on-tone);
+    border-color: transparent;
+}
+
+.alm-icon {
+    flex: none;
+    vertical-align: middle;
+}
+
+.alm-iconbutton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    text-decoration: none;
+    color: inherit;
+    white-space: nowrap;
+}
+
+.alm-square {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+}
+
+.alm-helplink {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.3em;
+    height: 1.3em;
+    flex: none;
+    border: 1px solid var(--hmm-border, #8886);
+    border-radius: 50%;
+    font-size: 0.8em;
+    font-weight: 600;
+    text-decoration: none;
+    color: var(--hmm-fg-muted, inherit);
+    vertical-align: middle;
+}
+
+.alm-helplink:hover,
+.alm-helplink:focus-visible {
+    color: var(--hmm-accent, #0070c1);
+    border-color: var(--hmm-accent, #0070c1);
+}
+
+/* ------------------------------------------------------------------ the dashboard */
+
+.alm-dash {
+    max-width: 96rem;
+    margin: 0 auto;
+}
+
+.alm-readonly {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 14px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background: var(--alm-card-bg);
+    border: 1px solid var(--hmm-border-muted);
+    color: var(--hmm-fg-muted);
+}
+
+.alm-tiles {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 21.5rem), 1fr));
+    gap: 16px;
+    align-items: start;
+}
+
+/* --- an area's card --- */
+
+.alm-card {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 16px 18px 14px;
+    border-radius: var(--alm-radius);
+    border: 1px solid color-mix(in srgb, var(--alm-tone) 28%, var(--hmm-border-muted));
+    background:
+        linear-gradient(180deg, color-mix(in srgb, var(--alm-tone) var(--alm-tint), var(--alm-card-bg)) 0%, var(--alm-card-bg) 62%);
+    box-shadow: var(--alm-card-shadow);
+    overflow: hidden;
+    transition:
+        border-color 0.4s ease,
+        box-shadow 0.4s ease;
+}
+
+/* the state's colour as a line along the card's top edge */
+.alm-card::before {
+    content: '';
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 4px;
+    background: var(--alm-tone);
+    transition: background-color 0.4s ease;
+}
+
+.alm-card[data-tone='alarm'] {
+    box-shadow:
+        0 0 0 1px var(--alm-alarm),
+        0 8px 28px color-mix(in srgb, var(--alm-alarm) 28%, transparent);
+}
+
+.alm-card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 20px;
+}
+
+.alm-card-head h2 {
+    flex: 1;
+    min-width: 0;
+    margin: 0;
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--hmm-fg-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.alm-card-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+    font-size: var(--hmm-font-size-grid, 12px);
+    color: var(--hmm-fg-muted);
+    text-decoration: none;
+    white-space: nowrap;
+}
+
+.alm-card-count:hover {
+    color: var(--hmm-accent);
+}
+
+.alm-state {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    height: 104px;
+}
+
+.alm-state-text {
+    flex: 1;
+    min-width: 0;
+}
+
+.alm-state-word {
+    height: 2.2rem;
+    font-size: 1.85rem;
+    font-weight: 650;
+    line-height: 2.2rem;
+    letter-spacing: -0.01em;
+    color: var(--alm-tone);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    transition: color 0.4s ease;
+}
+
+/* a long word - Ausgangsverzögerung - is set smaller in the same line, so it is read whole */
+.alm-state-word-long {
+    font-size: 19px;
+}
+
+.alm-state-gloss {
+    height: 1.4em;
+    line-height: 1.4;
+    color: var(--hmm-fg-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.alm-ready {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    height: 1.5em;
+    margin-top: -4px;
+    font-weight: 600;
+    color: var(--hmm-ok);
+}
+
+.alm-ready-no {
+    color: var(--hmm-warn);
+}
+
+.alm-ready-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.alm-dot {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 18%, transparent);
+}
+
+/* --- the ring --- */
+
+.alm-ring {
+    position: relative;
+    flex: none;
+    width: 104px;
+    height: 104px;
+    color: var(--alm-tone);
+}
+
+.alm-ring svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+
+.alm-ring-track {
+    fill: color-mix(in srgb, var(--alm-tone) 9%, transparent);
+    stroke: color-mix(in srgb, var(--alm-tone) 20%, transparent);
+    stroke-width: 7;
+    transition:
+        fill 0.4s ease,
+        stroke 0.4s ease;
+}
+
+.alm-ring-value {
+    fill: none;
+    stroke: var(--alm-tone);
+    stroke-width: 7;
+    stroke-linecap: round;
+    /* the countdown: one step of the page's clock to the next, without a jump */
+    transition:
+        stroke-dashoffset 0.22s linear,
+        stroke 0.4s ease;
+}
+
+.alm-ring-middle {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.alm-ring-icon {
+    display: flex;
+    animation: alm-pop 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2);
+}
+
+.alm-ring-count {
+    font-size: 1.7rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+}
+
+.alm-ring-pulse {
+    position: absolute;
+    inset: 4px;
+    border-radius: 50%;
+    border: 3px solid var(--alm-alarm);
+    animation: alm-pulse 1.4s ease-out infinite;
+}
+
+.alm-ring[data-tone='entry'] .alm-ring-count {
+    animation: alm-beat 1s ease-in-out infinite;
+}
+
+@keyframes alm-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.6);
+    }
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+}
+
+@keyframes alm-pulse {
+    from {
+        opacity: 0.85;
+        transform: scale(1);
+    }
+    to {
+        opacity: 0;
+        transform: scale(1.32);
+    }
+}
+
+@keyframes alm-beat {
+    0%,
+    100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.55;
+    }
+}
+
+/* --- the alarm's place --- */
+
+.alm-alarm {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    box-sizing: border-box;
+    height: 104px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--hmm-border-muted);
+    background: color-mix(in srgb, var(--hmm-bg-sunken) 60%, transparent);
+    transition:
+        background-color 0.3s ease,
+        border-color 0.3s ease;
+}
+
+.alm-alarm-on {
+    border-color: transparent;
+    background: var(--alm-alarm);
+    color: var(--alm-on-tone);
+}
+
+.alm-alarm-memory {
+    border-color: color-mix(in srgb, var(--alm-alarm) 55%, transparent);
+    background: color-mix(in srgb, var(--alm-alarm) 9%, transparent);
+}
+
+.alm-alarm-memory .alm-alarm-icon {
+    color: var(--alm-alarm);
+}
+
+.alm-alarm-line {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    height: 38px;
+    padding: 0 2px;
+}
+
+.alm-alarm-icon {
+    display: flex;
+    flex: none;
+}
+
+.alm-alarm-on .alm-alarm-icon {
+    animation: alm-ring-bell 0.9s ease-in-out infinite;
+    transform-origin: 50% 10%;
+}
+
+@keyframes alm-ring-bell {
+    0%,
+    100% {
+        transform: rotate(0);
+    }
+    25% {
+        transform: rotate(13deg);
+    }
+    75% {
+        transform: rotate(-13deg);
+    }
+}
+
+.alm-alarm-text {
+    flex: 1;
+    min-width: 0;
+    line-height: 1.35;
+}
+
+.alm-alarm-title {
+    font-weight: 700;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.alm-alarm-what {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    opacity: 0.92;
+}
+
+.alm-alarm-button {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex: none;
+    box-sizing: border-box;
+    width: 100%;
+    height: 40px;
+    padding: 0 10px;
+    border-radius: 8px;
+    border: 1px solid color-mix(in srgb, var(--alm-alarm) 55%, transparent);
+    background: var(--alm-card-bg);
+    color: var(--alm-alarm);
+    font: inherit;
+    font-weight: 650;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.alm-alarm-on .alm-alarm-button {
+    border-color: transparent;
+}
+
+.alm-alarm-button:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--alm-alarm) 8%, var(--alm-card-bg));
+}
+
+.alm-alarm-button:disabled {
+    opacity: 0.55;
+    cursor: default;
+}
+
+/* without an alarm: the sensors worth a look, in two lines; what does not fit is cut */
+.alm-noted {
+    display: flex;
+    flex-wrap: wrap;
+    align-content: center;
+    gap: 6px;
+    height: 100%;
+    overflow: hidden;
+}
+
+.alm-noted-none {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    width: 100%;
+    color: var(--hmm-fg-faint);
+}
+
+.alm-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    height: 26px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    border-radius: 999px;
+    border: 1px solid color-mix(in srgb, var(--hmm-warn) 55%, transparent);
+    background: color-mix(in srgb, var(--hmm-warn) 9%, var(--alm-card-bg));
+    white-space: nowrap;
+}
+
+.alm-chip[data-look='trouble'] {
+    border-color: color-mix(in srgb, var(--hmm-error) 60%, transparent);
+    background: color-mix(in srgb, var(--hmm-error) 9%, var(--alm-card-bg));
+}
+
+.alm-chip[data-look='unknown'],
+.alm-chip[data-look='bypassed'] {
+    border-color: var(--hmm-border);
+    background: var(--alm-card-bg);
+}
+
+.alm-chip-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+}
+
+.alm-chip-state {
+    flex: none;
+    color: var(--hmm-fg-muted);
+}
+
+/* --- the three buttons --- */
+
+.alm-buttons {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+}
+
+.alm-arm {
+    --alm-button: var(--alm-disarmed);
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    box-sizing: border-box;
+    height: 68px;
+    padding: 0 4px;
+    border-radius: 10px;
+    border: 1px solid var(--hmm-border);
+    background: var(--alm-card-bg);
+    color: var(--hmm-fg);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+    transition:
+        background-color 0.2s ease,
+        border-color 0.2s ease,
+        color 0.2s ease,
+        transform 0.08s ease;
+}
+
+.alm-arm[data-level='perimeter'] {
+    --alm-button: var(--alm-perimeter);
+}
+
+.alm-arm[data-level='full'] {
+    --alm-button: var(--alm-full);
+}
+
+.alm-arm .alm-icon {
+    color: var(--alm-button);
+}
+
+.alm-arm:hover:not(:disabled) {
+    border-color: var(--alm-button);
+    background: color-mix(in srgb, var(--alm-button) 8%, var(--alm-card-bg));
+}
+
+.alm-arm:active:not(:disabled) {
+    transform: scale(0.97);
+}
+
+.alm-arm:focus-visible,
+.alm-alarm-button:focus-visible,
+.alm-switch-item:focus-visible {
+    outline: 2px solid var(--hmm-focus);
+    outline-offset: 2px;
+}
+
+.alm-arm-on,
+.alm-arm-on:hover:not(:disabled) {
+    border-color: transparent;
+    background: var(--alm-button);
+    color: var(--alm-on-tone);
+}
+
+.alm-arm-on .alm-icon {
+    color: inherit;
+}
+
+.alm-arm:disabled {
+    cursor: default;
+}
+
+.alm-arm:disabled:not(.alm-arm-on) {
+    opacity: 0.45;
+}
+
+.alm-arm-label {
+    max-width: 100%;
+    /* a long word of a level takes a second line before it is cut; the button's box is the same */
+    line-height: 1.12;
+    text-align: center;
+    overflow: hidden;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+}
+
+/* whether the level can be armed right now */
+.alm-arm-dot {
+    position: absolute;
+    top: 7px;
+    right: 8px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--hmm-ok);
+}
+
+.alm-arm-dot-no {
+    background: var(--hmm-warn);
+}
+
+.alm-arm-on .alm-arm-dot {
+    visibility: hidden;
+}
+
+/* --- the panels beside the areas: warnings, the newest log entries --- */
+
+.alm-panel {
+    box-sizing: border-box;
+    min-width: 0;
+    padding: 14px 16px 12px;
+    border-radius: var(--alm-radius);
+    border: 1px solid var(--hmm-border-muted);
+    background: var(--alm-card-bg);
+    box-shadow: var(--alm-card-shadow);
+}
+
+@media (min-width: 46rem) {
+    .alm-panel-wide {
+        grid-column: span 2;
+    }
+}
+
+.alm-panel-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 22px;
+    margin-bottom: 8px;
+}
+
+.alm-panel-head h2 {
+    margin: 0;
+    font-size: 0.82rem;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--hmm-fg-muted);
+}
+
+.alm-panel-link {
+    margin-left: auto;
+    color: var(--hmm-link);
+    text-decoration: none;
+}
+
+.alm-panel-link:hover {
+    text-decoration: underline;
+}
+
+.alm-badge {
+    display: inline-block;
+    box-sizing: border-box;
+    min-width: 22px;
+    height: 20px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--hmm-warn);
+    color: var(--alm-on-tone);
+    font-size: var(--hmm-font-size-grid, 12px);
+    font-weight: 700;
+    line-height: 20px;
+    text-align: center;
+    margin-right: auto;
+}
+
+.alm-badge-none {
+    background: var(--hmm-control-bg);
+    color: var(--hmm-fg-muted);
+}
+
+.alm-warnings {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.alm-warning {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    height: 32px;
+    border-top: 1px solid var(--hmm-border-muted);
+}
+
+.alm-warning:first-child {
+    border-top: 0;
+}
+
+.alm-warning-icon {
+    display: flex;
+    flex: none;
+    color: var(--hmm-warn);
+}
+
+.alm-warning[data-kind='state'] .alm-warning-icon,
+.alm-warning[data-kind='interface'] .alm-warning-icon,
+.alm-warning[data-kind='output'] .alm-warning-icon,
+.alm-warning[data-kind='tamper'] .alm-warning-icon,
+.alm-warning[data-kind='file'] .alm-warning-icon {
+    color: var(--hmm-error);
+}
+
+.alm-warning-text {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.alm-warning-area {
+    flex: none;
+    max-width: 8rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--hmm-fg-muted);
+    font-size: var(--hmm-font-size-grid, 12px);
+}
+
+.alm-warning-none {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: 32px;
+    color: var(--hmm-ok);
+}
+
+/* --- log entries --- */
+
+.alm-log {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.alm-log-row {
+    display: grid;
+    grid-template-columns: 8px 8.6rem minmax(0, 1fr) minmax(0, 12rem);
+    align-items: center;
+    gap: 10px;
+    min-height: 30px;
+    border-top: 1px solid var(--hmm-border-muted);
+}
+
+.alm-log-row:first-child {
+    border-top: 0;
+}
+
+.alm-log-mark {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--hmm-fg-faint);
+}
+
+.alm-log-row[data-category='alarm'] .alm-log-mark {
+    background: var(--alm-alarm);
+}
+
+.alm-log-row[data-category='arming'] .alm-log-mark {
+    background: var(--alm-full);
+}
+
+.alm-log-row[data-category='trouble'] .alm-log-mark {
+    background: var(--hmm-warn);
+}
+
+.alm-log-time {
+    color: var(--hmm-fg-muted);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.alm-log-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.alm-log-row[data-event='alarm'] .alm-log-text {
+    font-weight: 650;
+}
+
+.alm-log-meta {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: right;
+    color: var(--hmm-fg-muted);
+    font-size: var(--hmm-font-size-grid, 12px);
+}
+
+.alm-log-empty {
+    color: var(--hmm-fg-muted);
+    height: 30px;
+    line-height: 30px;
+}
+
+.alm-logpage {
+    box-shadow: none;
+    max-width: 72rem;
+    margin: 10px 0;
+}
+
+/* --- no area yet --- */
+
+.alm-empty {
+    max-width: 30rem;
+    margin: 8vh auto 0;
+    padding: 28px 24px;
+    border-radius: var(--alm-radius);
+    background: var(--alm-card-bg);
+    border: 1px solid var(--hmm-border-muted);
+    box-shadow: var(--alm-card-shadow);
+    text-align: center;
+}
+
+.alm-empty-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    color: var(--alm-full);
+    background: color-mix(in srgb, var(--alm-full) 10%, transparent);
+}
+
+.alm-empty h2 {
+    margin: 16px 0 6px;
+    font-size: 1.25rem;
+}
+
+.alm-empty p {
+    margin: 0 0 18px;
+    color: var(--hmm-fg-muted);
+}
+
+.alm-empty-button {
+    display: inline-block;
+    padding: 8px 18px;
+    border-radius: 8px;
+    text-decoration: none;
+    font-weight: 600;
+}
+
+/* ------------------------------------------------------------------ the other pages */
+
+.alm-section {
+    max-width: 76rem;
+    margin: 0 0 18px;
+}
+
+.alm-section-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 28px;
+    margin: 4px 0 10px;
+}
+
+.alm-section-head h2 {
+    margin: 0;
+    font-size: 1rem;
+}
+
+/* which area a tab shows */
+.alm-switch {
+    display: flex;
+    gap: 6px;
+    margin: 0 0 10px;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+
+.alm-switch-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex: none;
+    box-sizing: border-box;
+    height: 30px;
+    max-width: 14rem;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 1px solid var(--hmm-border);
+    background: var(--hmm-bg);
+    color: var(--hmm-fg);
+    font: inherit;
+    cursor: pointer;
+}
+
+.alm-switch-on {
+    border-color: var(--hmm-accent);
+    background: var(--hmm-accent-bg);
+    font-weight: 600;
+}
+
+.alm-switch-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.alm-switch-dot {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: var(--alm-tone);
+}
+
+.alm-walk {
+    margin: 0 0 10px;
+}
+
+/* a pill keeps its box across states: fixed width, the text cut */
+.alm-pill {
+    display: inline-block;
+    box-sizing: border-box;
+    width: 9.5rem;
+    padding: 0 8px;
+    border-radius: 999px;
+    font-size: 0.92em;
+    line-height: 1.7;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    vertical-align: middle;
+    border: 1px solid var(--hmm-border);
+    color: var(--hmm-fg-muted);
+}
+
+.alm-pill[data-tone] {
+    border-color: var(--alm-tone);
+    color: var(--alm-tone);
+    font-weight: 600;
+}
+
+.alm-pill[data-look='active'] {
+    border-color: var(--hmm-warn);
+    color: var(--hmm-warn);
+    font-weight: 600;
+}
+
+.alm-pill[data-look='trouble'] {
+    border-color: var(--hmm-error);
+    color: var(--hmm-error);
+    font-weight: 600;
+}
+
+.alm-pill[data-look='test'] {
+    border-color: var(--hmm-accent);
+    color: var(--hmm-accent);
+    font-weight: 600;
+}
+
+.alm-pill[data-look='quiet'] {
+    border-color: color-mix(in srgb, var(--hmm-ok) 60%, transparent);
+    color: var(--hmm-ok);
+}
+
+.alm-grid {
+    border-collapse: collapse;
+    width: 100%;
+}
+
+.alm-grid th,
+.alm-grid td {
+    text-align: left;
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--hmm-border-muted, #8883);
+    vertical-align: middle;
+}
+
+.alm-grid th {
+    font-weight: 600;
+    color: var(--hmm-fg-muted, inherit);
+    white-space: nowrap;
+}
+
+.alm-grid .alm-center {
+    text-align: center;
+}
+
+.alm-cell-main {
+    max-width: 18rem;
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.alm-cell-sub {
+    max-width: 18rem;
+    color: var(--hmm-fg-muted);
+    font-size: var(--hmm-font-size-small, 11px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.alm-flags {
+    display: inline-flex;
+    gap: 4px;
+    margin-left: 6px;
+    vertical-align: middle;
+}
+
+/* a flag has its place whether it is raised or not */
+.alm-flag {
+    display: inline-flex;
+    width: 15px;
+    height: 15px;
+    visibility: hidden;
+    color: var(--hmm-warn);
+}
+
+.alm-flag-on {
+    visibility: visible;
+}
+
+.alm-always {
+    color: var(--hmm-fg-muted);
+    font-size: 1.1em;
+}
+
+.alm-dash-mark {
+    color: var(--hmm-fg-faint);
+}
+
+.alm-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    min-height: 22px;
+    align-items: center;
+}
+
+.alm-tag {
+    padding: 0 7px;
+    border-radius: 999px;
+    background: var(--hmm-control-bg);
+    font-size: var(--hmm-font-size-grid, 12px);
+    line-height: 1.7;
+    white-space: nowrap;
+}
+
+.alm-last {
+    display: inline-block;
+    width: 6.5rem;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+}
+
+.alm-rowbuttons {
+    white-space: nowrap;
+    text-align: right !important;
+}
+
+.alm-rowbuttons button + button {
+    margin-left: 4px;
+}
+
+.alm-rowbuttons button {
+    vertical-align: middle;
+}
+
+.alm-test {
+    width: 6.5rem;
+    height: 28px;
+}
+
+/* the areas */
+.alm-arealist {
+    display: grid;
+    gap: 10px;
+}
+
+.alm-arearow {
+    display: grid;
+    grid-template-columns: minmax(0, 16rem) minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    border: 1px solid var(--hmm-border-muted);
+    border-radius: 10px;
+    background: var(--hmm-bg);
+}
+
+.alm-arearow-main h3 {
+    margin: 0 0 6px;
+    font-size: 1.05rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.alm-facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+    gap: 6px 14px;
+    margin: 0;
+}
+
+.alm-facts dt {
+    color: var(--hmm-fg-muted);
+    font-size: var(--hmm-font-size-small, 11px);
+}
+
+.alm-facts dd {
+    margin: 0;
+    white-space: nowrap;
+}
+
+.alm-facts a,
+.alm-page a:not([class]) {
+    color: var(--hmm-link);
+}
+
+.alm-rowactions {
+    display: flex;
+    gap: 6px;
+}
+
+/* forms */
+.alm-form {
+    display: grid;
+    grid-template-columns: minmax(8rem, 13rem) minmax(0, 1fr);
+    gap: 8px 12px;
+    align-items: start;
+}
+
+.alm-form > label,
+.alm-form > .alm-label {
+    padding-top: 4px;
+}
+
+.alm-form .alm-span {
+    grid-column: 1 / -1;
+}
+
+.alm-form h3 {
+    margin: 8px 0 0;
+    font-size: 0.95rem;
+}
+
+.alm-form input[type='text'],
+.alm-form select {
+    box-sizing: border-box;
+    width: 100%;
+}
+
+.alm-field {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.alm-unitfield {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.alm-unitfield input {
+    box-sizing: border-box;
+    width: 6rem;
+}
+
+.alm-fielderror {
+    min-height: 1.35em;
+    color: var(--hmm-error);
+    font-size: var(--hmm-font-size-grid, 12px);
+}
+
+.alm-fielderror:empty {
+    display: none;
+}
+
+.alm-hint {
+    color: var(--hmm-fg-muted);
+    font-size: var(--hmm-font-size-grid, 12px);
+}
+
+.alm-hint:empty {
+    display: none;
+}
+
+.alm-check {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+}
+
+.alm-check input {
+    flex: none;
+    margin-top: 2px;
+}
+
+.alm-checks {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+}
+
+.alm-checks .alm-hint {
+    flex: 0 0 100%;
+}
+
+.alm-code {
+    font-family: var(--hmm-font-mono);
+    font-size: var(--hmm-font-size-grid, 12px);
+    overflow-wrap: anywhere;
+}
+
+.alm-dialog-text {
+    margin: 0 0 10px;
+}
+
+.alm-blockers {
+    list-style: none;
+    margin: 0 0 12px;
+    padding: 0;
+    border: 1px solid var(--hmm-border-muted);
+    border-radius: 8px;
+    max-height: 40vh;
+    overflow: auto;
+}
+
+.alm-blockers li {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 10px;
+    border-top: 1px solid var(--hmm-border-muted);
+}
+
+.alm-blockers li:first-child {
+    border-top: 0;
+}
+
+.alm-blocker-name {
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.alm-blocker-reason {
+    flex: none;
+    color: var(--hmm-warn);
+}
+
+/* the picker */
+.alm-picker {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+}
+
+.alm-picker-search {
+    box-sizing: border-box;
+    width: 100%;
+    height: 28px;
+}
+
+.alm-picker-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--hmm-border-muted);
+    border-radius: 6px;
+    overflow: auto;
+    max-height: 19rem;
+}
+
+.alm-picker-item {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0 10px;
+    box-sizing: border-box;
+    width: 100%;
+    padding: 6px 10px;
+    border: 0;
+    border-top: 1px solid var(--hmm-border-muted);
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.alm-picker-list li:first-child .alm-picker-item {
+    border-top: 0;
+}
+
+.alm-picker-item:hover:not(:disabled) {
+    background: var(--hmm-row-hover);
+}
+
+.alm-picker-item:disabled {
+    cursor: default;
+    color: var(--hmm-fg-faint);
+}
+
+.alm-picker-name {
+    font-weight: 600;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.alm-picker-meta {
+    grid-column: 1;
+    color: var(--hmm-fg-muted);
+    font-size: var(--hmm-font-size-small, 11px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.alm-picker-why {
+    grid-column: 2;
+    grid-row: 1 / span 2;
+    align-self: center;
+    font-size: var(--hmm-font-size-grid, 12px);
+}
+
+.alm-picker-none {
+    padding: 10px;
+}
+
+.alm-manual {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.alm-filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+}
+
+.alm-filters .alm-switch {
+    margin: 0;
+}
+
+.alm-filter {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.alm-label {
+    color: var(--hmm-fg-muted, inherit);
+}
+
+/* ------------------------------------------------------------------ a phone's width */
+
+@media (max-width: 40rem) {
+    .alm-page[data-testid='page-dashboard'] {
+        padding: 12px 10px 28px;
+    }
+
+    .alm-tiles {
+        gap: 12px;
+    }
+
+    .alm-card {
+        padding: 14px 14px 12px;
+    }
+
+    .alm-state {
+        gap: 14px;
+    }
+
+    .alm-ring {
+        width: 92px;
+        height: 92px;
+    }
+
+    .alm-state-word {
+        font-size: 1.6rem;
+    }
+
+    .alm-state-word-long {
+        font-size: 16px;
+    }
+
+    .alm-log-row {
+        grid-template-columns: 8px 4.6rem minmax(0, 1fr);
+    }
+
+    .alm-log-meta {
+        display: none;
+    }
+
+    .alm-arearow {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .alm-form {
+        grid-template-columns: minmax(0, 1fr);
+        gap: 4px;
+    }
+
+    .alm-form > label,
+    .alm-form > .alm-label {
+        padding-top: 6px;
+    }
+
+    .alm-manual {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .alm-manual label {
+        grid-column: 1 / -1;
+    }
+
+    /* a table's rows as cards: each cell a line with its column's name before it */
+    .alm-grid-cards thead {
+        display: none;
+    }
+
+    .alm-grid-cards,
+    .alm-grid-cards tbody,
+    .alm-grid-cards tr,
+    .alm-grid-cards td {
+        display: block;
+    }
+
+    .alm-grid-cards tr {
+        margin: 0 0 10px;
+        padding: 8px 10px;
+        border: 1px solid var(--hmm-border-muted);
+        border-radius: 10px;
+    }
+
+    .alm-grid-cards td {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 26px;
+        padding: 2px 0;
+        border: 0;
+        text-align: left !important;
+    }
+
+    .alm-grid-cards td[data-label]::before {
+        content: attr(data-label);
+        flex: 0 0 7.5rem;
+        color: var(--hmm-fg-muted);
+        font-size: var(--hmm-font-size-grid, 12px);
+    }
+
+    .alm-grid-cards td:first-child {
+        display: block;
+    }
+
+    .alm-grid-cards td:first-child::before {
+        content: none;
+    }
+
+    .alm-grid-cards .alm-rowbuttons {
+        justify-content: flex-end;
+        padding-top: 6px;
+    }
+
+    .alm-cell-main,
+    .alm-cell-sub {
+        max-width: 100%;
+    }
+}
+
+/* ------------------------------------------------------------------ less motion */
+
+@media (prefers-reduced-motion: reduce) {
+    .alm-card,
+    .alm-card::before,
+    .alm-ring-track,
+    .alm-ring-value,
+    .alm-state-word,
+    .alm-alarm,
+    .alm-arm {
+        transition: none;
+    }
+
+    .alm-ring-icon,
+    .alm-ring-pulse,
+    .alm-alarm-on .alm-alarm-icon,
+    .alm-ring[data-tone='entry'] .alm-ring-count {
+        animation: none;
+    }
+
+    .alm-ring-pulse {
+        opacity: 0.5;
+    }
+
+    .alm-arm:active:not(:disabled) {
+        transform: none;
+    }
+}

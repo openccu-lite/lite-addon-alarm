@@ -22,3 +22,18 @@
   refused. Stops go first, are never dropped and are tried again while the output can still be on;
   no command leaves without a time limit.
 - The document "The devices", German and English.
+- The page, in German and English, light and dark, at a desk's and a phone's width:
+  - the dashboard as the start page: every area as a panel with its state, a ring that counts the
+    exit and the entry delay down, the readiness, the alarm with the sensor that raised it, "Silence
+    siren" and "Acknowledge", three buttons that never move; warnings and the newest log entries
+    beside them. Arming over sensors that are not in order asks with exactly these sensors, and
+    again when the list changed meanwhile;
+  - areas with their times and switches, at most eight; sensors picked from the system's devices
+    with what each channel proposes, held to the device when saved, with their live state and last
+    activation (the walk test); outputs with a siren's tone and light lists and "Test" - on for
+    five seconds, only while the area is disarmed and no alarm runs, noted in the log; the alarm
+    log by area and kind, and as CSV;
+  - every tab and area in the address: reload, links, back and forward;
+  - behind the system's login: reading shows the dashboard, operating arms and disarms, only
+    administering changes areas and tests outputs.
+- The guide, German and English, with pictures; the page's ?-icons open its sections.

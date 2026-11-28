@@ -1,5 +1,7 @@
 # CI for lite-addon-alarm on GitHub's runners: the lint, the tests with coverage held to its
-# floors, the race detector, a short run of every fuzz target, and the three static packages.
+# floors, the race detector, a short run of every fuzz target, and the three static packages;
+# and the page: svelte-check, its unit tests with coverage, and Playwright end to end against
+# the daemon on the fake system.
 name: ci
 
 on:
@@ -36,14 +38,48 @@ jobs:
         run: go test -count=1 -race ./...
       - name: Fuzzing, a short run of every target (the long runs are a lane's, see AGENTS.md)
         run: scripts/fuzz.sh 20s
-      - name: The packages (aarch64, x86_64, armv7l), static
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: The packages (aarch64, x86_64, armv7l), static, with the page
         run: |
           VERSION=0.0.0-ci scripts/build.sh
           ls -la dist/
           tar tzf dist/alarm-x86_64-0.0.0-ci.tar.gz | sort
           tar tzf dist/alarm-x86_64-0.0.0-ci.tar.gz | grep -q '^./alarm/bin/alarm$'
           tar tzf dist/alarm-x86_64-0.0.0-ci.tar.gz | grep -q '^./openccu-lite.json$'
+          tar tzf dist/alarm-x86_64-0.0.0-ci.tar.gz | grep -q '^./alarm/etc/lighttpd.conf$'
+          tar tzf dist/alarm-x86_64-0.0.0-ci.tar.gz | grep -q '^./alarm/app/index.html$'
           tar xzf dist/alarm-x86_64-0.0.0-ci.tar.gz -O ./alarm/bin/alarm > /tmp/alarm-ci-$$ && chmod +x /tmp/alarm-ci-$$
           file /tmp/alarm-ci-$$ | grep -q 'statically linked'
           test "$(/tmp/alarm-ci-$$ -version)" = 0.0.0-ci
           rm -f /tmp/alarm-ci-$$
+
+  ui:
+    name: ui (svelte-check, unit tests with coverage, build, end to end)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.4'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: svelte-check, unit tests with coverage held to its floor, build
+        working-directory: ui
+        run: |
+          npm ci --no-audit --no-fund
+          npm run check
+          npm run coverage
+          npm run build
+      - name: The page in a browser, end to end against the daemon on the fake system
+        working-directory: ui
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test

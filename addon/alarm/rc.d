@@ -69,7 +69,7 @@ Start() {
     rm -f $PIDFILE
     mkdir -p $ADDON_DIR/var $ADDON_DIR/etc
     # openccu-lite closes the addon's directory to other users (0751) before every start, and its
-    # own server, which serves www/ (the icons), cannot open a tree it may not read: the
+    # own server, which serves www/ (the icons, the 503 page), cannot open a tree it may not read: the
     # directory is the addon's own, so the addon opens it for reading again.
     if InUnit; then chmod 755 $ADDON_DIR 2>/dev/null; fi
     cd /
@@ -113,7 +113,7 @@ case "$1" in
         # itself afterwards. The program goes; the areas, their state, their log and the history
         # stay in /usr/local/etc/config/addons/alarm for a reinstall - remove that directory by
         # hand to be rid of them.
-        rm -rf $ADDON_DIR/bin $ADDON_DIR/www $ADDON_DIR/rc.d $ADDON_DIR/versions $ADDON_DIR/var
+        rm -rf $ADDON_DIR/bin $ADDON_DIR/app $ADDON_DIR/www $ADDON_DIR/rc.d $ADDON_DIR/versions $ADDON_DIR/etc/lighttpd.conf $ADDON_DIR/var
         rm -f $PIDFILE
         log info "Uninstalled $ADDON (configuration kept in $CONF_DIR/addons/$ADDON)"
         ;;

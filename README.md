@@ -6,9 +6,11 @@ Zeitbegrenzung, Alarmspeicher und Alarmprotokoll.
 
 [English](README.en.md)
 
-**In Entwicklung.** Fertig sind das Modell, das Dateiformat, der Zustandsautomat und die Anbindung
-der Geräte, mit ihren Tests. Es fehlen noch: die Seite und die lite-rpc-Schnittstelle. Das Addon
-lässt sich noch nicht sinnvoll installieren.
+**In Entwicklung.** Fertig sind das Modell, das Dateiformat, der Zustandsautomat, die Anbindung der
+Geräte und die Seite mit ihrer Übersicht, mit ihren Tests. Es fehlt noch: die lite-rpc-Schnittstelle.
+Es gibt noch keine Veröffentlichung.
+
+![Die Übersicht](docs/screenshots/de/dashboard.png)
 
 ## Was es ist und was nicht
 
@@ -26,6 +28,8 @@ nicht läuft, und Funk lässt sich stören.
 
 ## Dokumente
 
+- [Das Handbuch](docs/de/handbuch.md): Übersicht, Bereiche, Melder, Signalgeber und Alarmprotokoll,
+  wie die ?-Symbole der Seite es öffnen
 - [Das Dateiformat](docs/de/dateiformat.md)
 - [Der Zustandsautomat](docs/de/zustandsautomat.md)
 - [Die Geräte](docs/de/geraete.md): welche Melder und Signalgeber, was an sie gesendet wird,
@@ -41,7 +45,11 @@ Go, statische Binärdateien ohne cgo für `aarch64`, `x86_64` und `armv7l`.
 | `scripts/coverage.sh` | die Tests mit Abdeckung; die Untergrenzen stehen in `scripts/coverage-floor` und `scripts/coverage-floor-engine` |
 | `go test -race ./...` | die Tests mit dem Race-Detektor |
 | `scripts/fuzz.sh 5m` | jedes Fuzz-Ziel für die angegebene Zeit |
-| `scripts/build.sh` | die Pakete in `dist/` |
+| `scripts/build.sh` | die Pakete in `dist/`, mit der Seite |
+| `npm run check`, `npm run coverage` in `ui/` | die Seite: svelte-check, die Unit-Tests mit Abdeckung |
+| `npx playwright test` in `ui/` | die Seite im Browser gegen den Daemon auf dem simulierten System |
+| `scripts/dev-serve.sh` | der Daemon gegen das simulierte System, für die Arbeit an der Seite |
+| `scripts/screenshots.sh` | die Bilder des Handbuchs |
 
 Die Tests des Zustandsautomaten: jede Kombination aus Zustand und Ereignis in jeder Einstellung, die
 etwas ändert (`internal/engine/matrix_test.go`, mit `testdata/matrix.golden` zum Nachlesen); die
@@ -56,6 +64,11 @@ Zustandsspeicher, der Ereignisstrom): jeder Befehl auf jeder Art von Kanal; eine
 Prüfung, dass kein Schreibbefehl ohne Zeitbegrenzung hinausgeht; zufällige Abläufe aus Befehlen,
 ausfallenden Geräten und verbrauchtem Duty Cycle, nach denen jeder Signalgeber aus ist, dem ein Stopp
 galt.
+
+Die Seite (`ui/`, Svelte auf occulite-ui) wird im Browser gegen den Daemon und das simulierte System
+(`cmd/fakesystem`) getestet: Scharfschalten, beide Countdowns, Alarm, Stummschalten, Unscharfschalten
+und Bestätigen, Scharfschalten über offene Melder, eine Anmeldung, die nur liest, der Test eines
+Signalgebers, jede Adresse, in Desktop- und Telefonbreite, hell und dunkel, deutsch und englisch.
 
 ## Lizenz
 

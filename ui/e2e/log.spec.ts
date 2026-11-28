@@ -1,0 +1,64 @@
+import {expect, test} from '@playwright/test';
+
+import {api, quiet, report, SMOKE, WINDOW} from './house.js';
+
+// The alarm log: what happened, the newest first, by area and by what it is about, and as CSV.
+
+test.beforeEach(quiet);
+test.afterAll(quiet);
+
+test('the log names who did what, by area and by kind, and exports as CSV', async ({page}) => {
+    await report(WINDOW, 1);
+    await api('POST', 'areas/haus/arm', {level: 'perimeter', anyway: true, expect: [WINDOW]});
+    await api('POST', 'areas/garage/arm', {level: 'full'});
+    await report(SMOKE, 1);
+    await api('POST', 'areas/haus/silence');
+    await api('POST', 'areas/haus/disarm');
+    await api('POST', 'areas/haus/acknowledge');
+    await report('HmIP-RF/000A0000000002:0/LOW_BAT', true);
+
+    await page.goto('./#/log');
+    const list = page.getByTestId('log-list');
+    await expect(list).toContainText('Battery low: Fenster Küche');
+    await expect(list).toContainText('Alarm (Hazard): Rauchmelder Flur');
+    await expect(list).toContainText('Armed anyway - bypassed: Fenster Küche');
+    await expect(list).toContainText('Armed: Full protection');
+    // who: the login's name, and the area while all are shown
+    const armed = list.locator('li', {hasText: 'Armed: Perimeter'}).first();
+    await expect(armed).toContainText('Haus · dev');
+    // the newest first
+    const texts = await list.locator('.alm-log-text').allTextContents();
+    expect(texts.indexOf('Battery low: Fenster Küche')).toBeLessThan(texts.indexOf('Alarm acknowledged'));
+    expect(texts.indexOf('Alarm acknowledged')).toBeLessThan(texts.indexOf('Siren silenced'));
+
+    // by what it is about
+    await page.getByTestId('log-category').selectOption('alarm');
+    await expect(list).toContainText('Siren silenced');
+    await expect(list).not.toContainText('Battery low');
+    await expect(list).not.toContainText('Armed: Perimeter');
+    await page.getByTestId('log-category').selectOption('trouble');
+    await expect(list).toContainText('Battery low: Fenster Küche');
+    await expect(list).not.toContainText('Siren silenced');
+    await page.getByTestId('log-category').selectOption('arming');
+    await expect(list).toContainText('Disarmed');
+    await page.getByTestId('log-category').selectOption('');
+
+    // by area
+    await page.getByTestId('area-pick-garage').click();
+    await expect(list).toContainText('Armed: Full protection');
+    await expect(list).not.toContainText('Rauchmelder Flur');
+    expect(await page.evaluate(() => location.hash)).toBe('#/log/garage');
+    const n = await list.locator('li').count();
+    await expect(page.getByTestId('log-count')).toHaveText(`${n} entries`);
+
+    // it follows what happens while it is shown
+    await api('POST', 'areas/garage/disarm');
+    await expect(list.locator('li').first()).toContainText('Disarmed');
+
+    // as a file: the texts as the page shows them
+    const href = await page.getByTestId('log-csv').getAttribute('href');
+    const csv = decodeURIComponent(href!.replace(/^data:text\/csv;charset=utf-8,/, ''));
+    expect(csv).toContain('Time,Area,Event,By,State');
+    expect(csv).toContain('Garage,Armed: Full protection,dev,Full protection');
+    await expect(page.getByTestId('log-csv')).toHaveAttribute('download', 'alarm-log.csv');
+});

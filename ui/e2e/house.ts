@@ -1,0 +1,123 @@
+import {expect, type Locator, type Page} from '@playwright/test';
+
+// The house the specs share: the daemon with the areas of e2e/seed against the fake system
+// (cmd/fakesystem), whose /dev/ routes let a test be the house - a door opens, a battery runs
+// low - and read what the outputs were sent.
+
+export const SYSTEM = 'http://127.0.0.1:18091';
+export const BASE = 'http://127.0.0.1:18311/addons/alarm/';
+
+export const DOOR = 'HmIP-RF/000A0000000001:1/STATE';
+export const WINDOW = 'HmIP-RF/000A0000000002:1/STATE';
+export const MOTION = 'HmIP-RF/000A0000000003:1/MOTION';
+export const SMOKE = 'HmIP-RF/000A0000000005:1/SMOKE_DETECTOR_ALARM_STATUS';
+export const GARAGE_DOOR = 'HmIP-RF/000A0000000008:1/STATE';
+export const SIREN = 'HmIP-RF/000B0000000001:3';
+export const LAMP = 'HmIP-RF/000B0000000002:3';
+
+/** A device reports a value. */
+export async function report(datapoint: string, value: unknown, system = SYSTEM) {
+    const res = await fetch(`${system}/dev/report`, {method: 'POST', body: JSON.stringify({datapoint, value})});
+    expect(res.ok).toBe(true);
+}
+
+export async function dev(path: string, body: unknown, system = SYSTEM) {
+    const res = await fetch(`${system}/dev/${path}`, {method: 'POST', body: JSON.stringify(body)});
+    expect(res.ok).toBe(true);
+}
+
+export interface Write {
+    Interface: string;
+    Address: string;
+    Values: Record<string, unknown>;
+    Fault: string;
+}
+
+/** Every write the outputs were sent so far. */
+export async function writes(system = SYSTEM): Promise<Write[]> {
+    return (await (await fetch(`${system}/dev/writes`)).json()) as Write[];
+}
+
+/** What an output does right now. */
+export async function doing(channel: string, system = SYSTEM): Promise<{doing: {Acoustic: string; Optical: string; On: boolean; Forever: boolean}; unlimited: string[] | null}> {
+    return (await (await fetch(`${system}/dev/doing?channel=${encodeURIComponent(channel)}`)).json()) as never;
+}
+
+/** A call of the page's API, as an administrator. */
+export async function api(method: string, path: string, body?: unknown, base = BASE) {
+    return fetch(`${base}api/v1/${path}`, {
+        method,
+        headers: {'X-CCU-Addon-Request': '1', 'Content-Type': 'application/json'},
+        body: body === undefined ? undefined : JSON.stringify(body),
+    });
+}
+
+export async function overview(base = BASE) {
+    return (await (await fetch(`${base}api/v1/overview`)).json()) as {areas: {key: string; status: string; alarm: unknown; config: Record<string, unknown>; sensors: {datapoint: string; active: boolean; known: boolean}[]}[]; log: {event: string; area: string}[]};
+}
+
+/** Puts the house right: everything closed and in order, every area disarmed and acknowledged, the areas' files as the seed has them. */
+export async function quiet() {
+    await dev('interface', {name: 'HmIP-RF', running: true});
+    await dev('fail', {channel: SIREN, fault: ''});
+    for (const [dp, v] of [[DOOR, 0], [WINDOW, 0], [MOTION, false], [SMOKE, 0], [GARAGE_DOOR, 0], ['HmIP-RF/000A0000000002:0/LOW_BAT', false], ['HmIP-RF/000A0000000003:0/UNREACH', false], ['HmIP-RF/000A0000000001:0/SABOTAGE', false]] as const) {
+        await report(dp, v);
+    }
+    for (const key of ['haus', 'garage']) {
+        await api('POST', `areas/${key}/disarm`);
+        await api('POST', `areas/${key}/acknowledge`);
+    }
+    await expect
+        .poll(async () => {
+            const o = await overview();
+            return o.areas.every((a) => a.status === 'DISARMED' && a.alarm === null && a.sensors.every((s) => s.known && !s.active));
+        })
+        .toBe(true);
+}
+
+/** An area's panel on the dashboard. */
+export const card = (page: Page, key: string): Locator => page.getByTestId(`area-${key}`);
+
+/** The request's level on the page that is served without the session check: read, operate or administer. */
+export async function level(page: Page, value: 'read' | 'operate' | 'administer') {
+    await page.context().addCookies([{name: 'alarm-dev-level', value, url: BASE}]);
+}
+
+export const isPhone = (project: string) => project.startsWith('phone');
+
+/** The areas' files as e2e/seed has them: what a spec that changes them puts back. */
+export const SEED: Record<string, Record<string, unknown>> = {
+    haus: {
+        key: 'haus', name: 'Haus', exit_delay: {perimeter: 0, full: 4}, entry_delay: 4, alarm_duration: 20, light_duration: 60, alarms_per_arming: 3,
+        silent: false, unreachable_is_alarm: false, rpc_may_disarm: false, programs_may_bypass: false,
+        sensors: [
+            {datapoint: DOOR, name: 'Haustür', kind: 'door', levels: ['perimeter', 'full'], entry_delay: true, always: false, may_be_open: false, silent: false, active: ['OPEN']},
+            {datapoint: WINDOW, name: 'Fenster Küche', kind: 'window', levels: ['perimeter', 'full'], entry_delay: false, always: false, may_be_open: false, silent: false, active: ['OPEN']},
+            {datapoint: MOTION, name: 'Bewegung Flur', kind: 'motion', levels: ['full'], entry_delay: false, always: false, may_be_open: false, silent: false, active: []},
+            {datapoint: SMOKE, name: 'Rauchmelder Flur', kind: 'hazard', levels: [], entry_delay: false, always: false, may_be_open: false, silent: false, active: ['PRIMARY_ALARM', 'SECONDARY_ALARM']},
+        ],
+        outputs: [
+            {channel: SIREN, name: 'Sirene Flur', type: 'siren', on: ['intrusion', 'tamper', 'panic', 'hazard'], not_when_silent: false, confirm: true, values: {}},
+            {channel: LAMP, name: 'Flurlicht', type: 'light', on: ['intrusion', 'panic'], not_when_silent: false, confirm: false, values: {}},
+        ],
+    },
+    garage: {
+        key: 'garage', name: 'Garage', exit_delay: {perimeter: 0, full: 0}, entry_delay: 0, alarm_duration: 20, light_duration: 60, alarms_per_arming: 3,
+        silent: false, unreachable_is_alarm: false, rpc_may_disarm: false, programs_may_bypass: false,
+        sensors: [{datapoint: GARAGE_DOOR, name: 'Garagentor', kind: 'door', levels: ['perimeter', 'full'], entry_delay: false, always: false, may_be_open: false, silent: false, active: ['OPEN']}],
+        outputs: [],
+    },
+};
+
+/** Puts the areas' files back: the seed's two as they were, and no other. */
+export async function restore() {
+    await quiet();
+    const o = await overview();
+    for (const a of o.areas) {
+        if (!(a.key in SEED)) {
+            await api('POST', `areas/${a.key}/disarm`);
+            expect((await api('DELETE', `areas/${a.key}`)).ok).toBe(true);
+        }
+    }
+    for (const key of Object.keys(SEED)) expect((await api('PUT', `areas/${key}`, {area: SEED[key]})).ok, `restoring ${key}`).toBe(true);
+}

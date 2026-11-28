@@ -35,19 +35,21 @@ if [ -f $CONF_DIR/rc.d/$ADDON ]; then
 fi
 
 # everything but var/ is the program's: nothing stale may survive an update
-rm -rf "${ADDON_DIR:?}/bin" "${ADDON_DIR:?}/www" "${ADDON_DIR:?}/rc.d" "${ADDON_DIR:?}/versions"
+rm -rf "${ADDON_DIR:?}/bin" "${ADDON_DIR:?}/app" "${ADDON_DIR:?}/www" "${ADDON_DIR:?}/rc.d" "${ADDON_DIR:?}/versions"
+rm -f "${ADDON_DIR:?}/etc/lighttpd.conf"
 
 # the data's directory (0700): the system gives it to the addon's user before every start
 mkdir -p $CONF_DIR/addons/$ADDON && chmod 700 $CONF_DIR/addons/$ADDON
 
 mkdir -p $ADDON_DIR
-cp -af $ADDON/bin $ADDON/www $ADDON/rc.d $ADDON/versions $ADDON_DIR/
-mkdir -p $ADDON_DIR/var
+cp -af $ADDON/bin $ADDON/app $ADDON/www $ADDON/rc.d $ADDON/versions $ADDON_DIR/
+mkdir -p $ADDON_DIR/var $ADDON_DIR/etc
+cp -af $ADDON/etc/lighttpd.conf $ADDON_DIR/etc/
 chmod 755 $ADDON_DIR/bin/$ADDON $ADDON_DIR/rc.d
 
 # the program directories are not worth a backup; the areas, their state and their log in
 # /usr/local/etc/config/addons/alarm are
-touch $ADDON_DIR/bin/.nobackup $ADDON_DIR/www/.nobackup $ADDON_DIR/var/.nobackup
+touch $ADDON_DIR/bin/.nobackup $ADDON_DIR/app/.nobackup $ADDON_DIR/www/.nobackup $ADDON_DIR/var/.nobackup
 
 # links: -n because busybox ln -T refuses to replace an existing directory symlink
 rmdir $WWW_DIR 2>/dev/null

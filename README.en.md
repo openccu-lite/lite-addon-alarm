@@ -6,9 +6,11 @@ memory and the alarm log.
 
 [Deutsch](README.md)
 
-**In development.** Done: the model, the file format, the state machine and the device integration,
-with their tests. Still missing: the page and the lite-rpc interface. The addon cannot be put to use
-yet.
+**In development.** Done: the model, the file format, the state machine, the device integration and
+the page with its dashboard, with their tests. Still missing: the lite-rpc interface. There is no
+release yet.
+
+![The dashboard](docs/screenshots/en/dashboard.png)
 
 ## What it is and what it is not
 
@@ -25,6 +27,8 @@ running, and radio can be jammed.
 
 ## Documents
 
+- [The guide](docs/en/guide.md): the dashboard, areas, sensors, outputs and the alarm log, as the
+  page's ?-icons open it
 - [The file format](docs/en/file-format.md)
 - [The state machine](docs/en/state-machine.md)
 - [The devices](docs/en/devices.md): which sensors and outputs, what is sent to them, time limits
@@ -39,7 +43,11 @@ Go, static binaries without cgo for `aarch64`, `x86_64` and `armv7l`.
 | `scripts/coverage.sh` | the tests with coverage; the floors are in `scripts/coverage-floor` and `scripts/coverage-floor-engine` |
 | `go test -race ./...` | the tests with the race detector |
 | `scripts/fuzz.sh 5m` | every fuzz target for the given time |
-| `scripts/build.sh` | the packages in `dist/` |
+| `scripts/build.sh` | the packages in `dist/`, with the page |
+| `npm run check`, `npm run coverage` in `ui/` | the page: svelte-check, the unit tests with coverage |
+| `npx playwright test` in `ui/` | the page in a browser against the daemon on the simulated system |
+| `scripts/dev-serve.sh` | the daemon against the simulated system, for working on the page |
+| `scripts/screenshots.sh` | the guide's pictures |
 
 The state machine's tests: every combination of state and event in every setting that changes
 something (`internal/engine/matrix_test.go`, with `testdata/matrix.golden` to read); the properties
@@ -53,6 +61,11 @@ The device integration's tests run against the devices' own descriptions and a s
 the event stream): every command on every kind of channel; a second, separate check that no write
 leaves without a time limit; random histories of commands, failing devices and a used-up duty cycle,
 after which every output that was told to stop is off.
+
+The page (`ui/`, Svelte on occulite-ui) is tested in a browser against the daemon and the simulated
+system (`cmd/fakesystem`): arming, both countdowns, the alarm, silence, disarm and acknowledge,
+arming over open sensors, a login that only reads, the test of an output, every address, at desktop
+and phone width, light and dark, German and English.
 
 ## Licence
 
