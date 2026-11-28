@@ -1,0 +1,72 @@
+name: Haus
+exit_delay:
+  perimeter: 0s
+  full: 30s
+entry_delay: 30s
+alarm_duration: 3min
+light_duration: 1h
+alarms_per_arming: 3
+silent: false
+unreachable_is_alarm: false
+rpc_may_disarm: false
+programs_may_bypass: false
+sensors:
+  - datapoint: HmIP-RF/0000DA498D1234:1/STATE
+    name: Haustür
+    kind: door
+    levels:
+      - perimeter
+      - full
+    entry_delay: true
+  - datapoint: HmIP-RF/000BD569A41234:1/MOTION
+    name: Bewegung Flur
+    kind: motion
+    levels:
+      - full
+  - datapoint: HmIP-RF/00109A498F1234:1/STATE
+    name: Fenstergriff Bad
+    kind: window
+    levels:
+      - perimeter
+      - full
+    may_be_open: true
+    active:
+      - 2
+      - OPEN
+  - datapoint: HmIP-RF/000A1BE9A71234:1/SMOKE_DETECTOR_ALARM_STATUS
+    name: Rauchmelder Flur
+    kind: hazard
+    active:
+      - 1
+      - 3
+  - datapoint: HmIP-RF/0002DA498C1234:1/PRESS_LONG
+    kind: panic
+    silent: true
+  - datapoint: BidCos-RF/OEQ1234567:1/STATE
+    name: Tresor
+    kind: door
+    always: true
+outputs:
+  - channel: HmIP-RF/00245A498E1234:3
+    name: Sirene Flur
+    type: siren
+    on:
+      - intrusion
+      - tamper
+      - panic
+      - hazard
+    confirm: true
+    values:
+      ACOUSTIC_ALARM_SELECTION: FREQUENCY_RISING
+      OPTICAL_ALARM_SELECTION: BLINKING_ALTERNATELY_REPEATING
+  - channel: HmIP-RF/0001D3C99C1234:4
+    name: Licht Flur
+    type: light
+    on:
+      - intrusion
+      - panic
+    not_when_silent: true
+  - channel: BidCos-RF/OEQ7654321:1
+    type: switch
+    on:
+      - intrusion
