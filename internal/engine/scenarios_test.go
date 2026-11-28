@@ -595,6 +595,25 @@ func TestSensorWithoutAValueBlocks(t *testing.T) {
 	if v := w.View(haus); v.Sensors[1].Known {
 		t.Fatal("a value that is none made the sensor known")
 	}
+	// an entry of a list comes with its number and its name: the file may say either
+	w.Sensor(harness.Window, model.Enum{Index: 0, Name: "CLOSED"})
+	if v := w.View(haus); !v.Sensors[1].Known || v.Sensors[1].Active {
+		t.Fatalf("a closed window: %+v", v.Sensors[1])
+	}
+	w.Sensor(harness.Window, model.Enum{Index: 1, Name: "OPEN"})
+	w.Sensor(harness.Smoke, model.Enum{Index: 3, Name: "SECONDARY_ALARM"})
+	w.Sensor(harness.Tilt, model.Enum{Index: 0, Name: "CLOSED"})
+	if v := w.View(haus); !v.Sensors[1].Active || !v.Sensors[4].Active || v.Sensors[3].Active {
+		t.Fatalf("entries by number: %+v", v.Sensors)
+	}
+	w.Sensor(harness.Smoke, model.Enum{Index: 2, Name: "INTRUSION_ALARM"})
+	if v := w.View(haus); v.Sensors[4].Active {
+		t.Fatal("an entry the file does not name is active")
+	}
+	w.Sensor(harness.Smoke, model.Enum{Index: 7, Name: "PRIMARY_ALARM"})
+	if v := w.View(haus); !v.Sensors[4].Active {
+		t.Fatal("an entry the file names by its name is not active")
+	}
 }
 
 func TestOutputFailureIsAWarning(t *testing.T) {

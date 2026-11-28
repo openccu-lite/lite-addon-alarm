@@ -591,7 +591,7 @@ func (m *machine) endEntryDelay() {
 
 func (m *machine) sensor(datapoint string, value any) {
 	s := m.cfg.Sensor(datapoint)
-	if s == nil || model.Normalize(value) == nil {
+	if s == nil || !model.IsValue(value) {
 		return
 	}
 	rt := m.rt.sensors[datapoint]

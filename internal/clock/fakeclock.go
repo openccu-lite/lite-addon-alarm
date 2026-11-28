@@ -95,6 +95,26 @@ func (c *FakeClock) Advance(d time.Duration) {
 	c.mu.Unlock()
 }
 
+// Step moves the clock forward to the next armed timer and runs the timers due at that very
+// time - or moves it by max when no timer is due within it - and answers how far it went. A
+// test that has other goroutines react to a timer steps through time this way: the clock
+// stands at the timer's time until the test has seen what the timer started.
+func (c *FakeClock) Step(max time.Duration) time.Duration {
+	c.mu.Lock()
+	d := max
+	for _, t := range c.timers {
+		if left := t.at.Sub(c.now); !t.done && left < d {
+			d = left
+		}
+	}
+	c.mu.Unlock()
+	if d < 0 {
+		d = 0
+	}
+	c.Advance(d)
+	return d
+}
+
 // Set makes the clock show t without running anything: a jump of the clock, as an NTP
 // correction is. Timers keep the time they were armed for; the next Advance runs those that are
 // due by then.

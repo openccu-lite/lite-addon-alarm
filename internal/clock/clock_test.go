@@ -65,6 +65,37 @@ func TestFakeClockSetAndJump(t *testing.T) {
 	}
 }
 
+func TestFakeClockStep(t *testing.T) {
+	start := time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
+	c := NewFakeClock(start)
+	var ran []string
+	c.AfterFunc(3*time.Second, func() { ran = append(ran, "a") })
+	c.AfterFunc(3*time.Second, func() { ran = append(ran, "b") })
+	stopped := c.AfterFunc(time.Second, func() { ran = append(ran, "stopped") })
+	stopped.Stop()
+	c.AfterFunc(10*time.Second, func() { ran = append(ran, "c") })
+	// to the next timer, not beyond it: both that are due then run, the clock stands there
+	if d := c.Step(time.Minute); d != 3*time.Second || len(ran) != 2 || !c.Now().Equal(start.Add(3*time.Second)) {
+		t.Fatalf("a step to the next timer: %s, ran %v, now %s", d, ran, c.Now())
+	}
+	// no timer within the step: the whole step
+	if d := c.Step(2 * time.Second); d != 2*time.Second || len(ran) != 2 {
+		t.Fatalf("a step without a timer: %s, ran %v", d, ran)
+	}
+	if d := c.Step(time.Minute); d != 5*time.Second || len(ran) != 3 {
+		t.Fatalf("a step to the last timer: %s, ran %v", d, ran)
+	}
+	// a timer that is overdue (the clock was set past it) runs in a step of no length
+	c.AfterFunc(time.Second, func() { ran = append(ran, "late") })
+	c.Set(c.Now().Add(time.Hour))
+	if d := c.Step(time.Minute); d != 0 || len(ran) != 4 {
+		t.Fatalf("a step to an overdue timer: %s, ran %v", d, ran)
+	}
+	if d := c.Step(time.Minute); d != time.Minute {
+		t.Fatalf("a step with nothing armed: %s", d)
+	}
+}
+
 func TestSystemClock(t *testing.T) {
 	var c Clock = System{}
 	before := time.Now()

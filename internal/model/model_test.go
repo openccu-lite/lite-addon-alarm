@@ -153,6 +153,18 @@ func TestIsActive(t *testing.T) {
 			t.Errorf("listed: %v (%T) active=%v", v, v, got)
 		}
 	}
+	// an entry of a list counts by its number or by its name
+	for v, want := range map[Enum]bool{{2, "X"}: true, {5, "OPEN"}: true, {0, "CLOSED"}: false, {1, ""}: false} {
+		if got := s.IsActive(v); got != want {
+			t.Errorf("listed: %+v active=%v", v, got)
+		}
+	}
+	if (&Sensor{}).IsActive(Enum{0, "OPEN"}) || !(&Sensor{}).IsActive(Enum{1, "CLOSED"}) {
+		t.Error("without a list every entry but the first is active")
+	}
+	if !IsValue(Enum{}) || !IsValue(1) || !IsValue("x") || !IsValue(false) || IsValue(nil) || IsValue([]int{1}) || Normalize(Enum{}) != nil {
+		t.Error("what a value is")
+	}
 	for _, v := range []any{int(1), int8(1), int16(1), int32(1), int64(1), uint(1), uint8(1), uint16(1), uint32(1), uint64(1), float32(1), float64(1)} {
 		if Normalize(v) != 1.0 {
 			t.Errorf("%T is not a number", v)

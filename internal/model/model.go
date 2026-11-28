@@ -328,6 +328,10 @@ func (s *Sensor) InLevel(l Level) bool {
 // IsActive says whether a value of the datapoint counts as active. Numbers of every Go type
 // are numbers.
 func (s *Sensor) IsActive(value any) bool {
+	if e, ok := value.(Enum); ok {
+		// an entry of a list counts by its number or by its name, whichever the file says
+		return s.IsActive(float64(e.Index)) || s.IsActive(e.Name)
+	}
 	v := Normalize(value)
 	if len(s.Active) == 0 {
 		switch x := v.(type) {
@@ -344,6 +348,23 @@ func (s *Sensor) IsActive(value any) bool {
 		}
 	}
 	return false
+}
+
+// Enum is a value of a datapoint that is an entry of a list (a rotary handle's CLOSED, TILTED,
+// OPEN; a smoke detector's alarm status): its number and its name. The device layer gives such
+// values in this form, so an area's file can say either.
+type Enum struct {
+	Index int
+	Name  string
+}
+
+// IsValue says whether a sensor's datapoint can have this value: true or false, a number, a
+// text, or an entry of a list.
+func IsValue(value any) bool {
+	if _, ok := value.(Enum); ok {
+		return true
+	}
+	return Normalize(value) != nil
 }
 
 // Normalize makes a value one of the three kinds the model knows: bool, float64 or string;
