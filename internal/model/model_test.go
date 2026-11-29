@@ -210,7 +210,7 @@ func TestRefsAndDurations(t *testing.T) {
 			t.Errorf("%s: %v %v", s, d, err)
 		}
 	}
-	for _, bad := range []string{"", "30", "30sec", "1min1h", "-5s", "1.5h", "99999999999999999999s", "9999999999s", "7000000h", "8785h", "527041min"} {
+	for _, bad := range []string{"", "30", "30sec", "1min1h", "-5s", "1.5h", "99999999999999999999s", "9999999999s", "7000000h", "8785h", "527041min", "7000h7000000s", "8784h1s", "8783h60min1s"} {
 		if _, err := ParseDuration(bad); err == nil {
 			t.Errorf("%q is a duration", bad)
 		}

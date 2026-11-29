@@ -191,7 +191,9 @@ type Duration time.Duration
 var durationPart = regexp.MustCompile(`^(?:(\d+)h)?(?:(\d+)min)?(?:(\d+)s)?$`)
 
 // maxDuration is the longest duration a file can say: a year. Nothing in the format comes near
-// it; the bound keeps the sum of the parts inside what a duration can hold.
+// it. The bound holds for each part - so the sum stays inside what a duration can hold - and for
+// the sum, so that what is read can be written and read again ("7000h7000000s" is more than a
+// year, and its one writing, "8944h26min40s", has a part that is too large).
 const maxDuration = 366 * 24 * time.Hour
 
 // ParseDuration reads hours, minutes and seconds, in that order, each optional: "90s", "1h30min".
@@ -210,6 +212,9 @@ func ParseDuration(s string) (Duration, error) {
 			return 0, fmt.Errorf("%q is not a duration: a part is too large", s)
 		}
 		total += time.Duration(n) * unit
+	}
+	if total > maxDuration {
+		return 0, fmt.Errorf("%q is not a duration: it is longer than a year", s)
 	}
 	return Duration(total), nil
 }
