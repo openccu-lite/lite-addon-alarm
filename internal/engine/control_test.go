@@ -227,3 +227,31 @@ func TestControlDevicesFollowTheFile(t *testing.T) {
 		t.Fatalf("one key, two areas: %s, %s", x.Status, y.Status)
 	}
 }
+
+// The engine says whether it does its work: no area waits for a timer that should have come
+// long ago. It is what the daemon asks before it tells the system's watchdog "alive".
+func TestHealthy(t *testing.T) {
+	w := house(t)
+	if err := w.Engine.Healthy(5 * time.Second); err != nil {
+		t.Fatalf("an engine with nothing to wait for: %v", err)
+	}
+	must(t, w.Engine.Arm(haus, model.LevelFull, false, harness.User))
+	if err := w.Engine.Healthy(5 * time.Second); err != nil {
+		t.Fatalf("an exit delay that runs: %v", err)
+	}
+	// the timer does not come: 40 s on, the exit delay of 30 s is still not over
+	w.Clock.Set(w.Clock.Now().Add(40 * time.Second))
+	if err := w.Engine.Healthy(15 * time.Second); err != nil {
+		t.Fatalf("within the slack: %v", err)
+	}
+	err := w.Engine.Healthy(5 * time.Second)
+	if err == nil || err.Error() != "area haus: a deadline is overdue by 10s" {
+		t.Fatalf("a timer that did not come: %v", err)
+	}
+	// it comes after all: in order again
+	w.Advance(0)
+	want(t, w, "ARMED_FULL")
+	if err := w.Engine.Healthy(5 * time.Second); err != nil {
+		t.Fatalf("after the timer came: %v", err)
+	}
+}

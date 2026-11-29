@@ -25,6 +25,7 @@
     "ports": [],
     "api_scopes": ["rpc:operate", "meta:read", "meta:interface"],
     "rpc_interface": {"name": "Alarm", "port": 31320},
+    "watchdog_seconds": 30,
     "note": {
       "de": "In Entwicklung. Bereiche mit Hüllschutz und Vollschutz, Eingangs- und Ausgangsverzögerung, Sirenen und Lichter mit Zeitbegrenzung, Alarmspeicher und Alarmprotokoll; die Übersicht zeigt jeden Bereich auf einen Blick. Keine zertifizierte Alarmanlage: kein Alarm, solange das System oder das Addon nicht läuft.",
       "en": "In development. Areas with perimeter and full protection, entry and exit delay, sirens and lights with a time limit, alarm memory and alarm log; the dashboard shows every area at a glance. No certified alarm system: no alarm while the system or the addon is not running."

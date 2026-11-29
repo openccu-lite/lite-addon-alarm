@@ -57,11 +57,45 @@ func TestRun(t *testing.T) {
 	sys.Set(harness.Door, 1)
 	token := filepath.Join(t.TempDir(), "token")
 	os.WriteFile(token, []byte("olt_test\n"), 0o600)
+	// the system's service manager listens: the daemon says it is ready, alive, and stopping
+	notify := filepath.Join(t.TempDir(), "notify")
+	manager, err := net.ListenUnixgram("unixgram", &net.UnixAddr{Name: notify, Net: "unixgram"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer manager.Close()
+	told := make(chan string, 256)
+	go func() {
+		buf := make([]byte, 256)
+		for {
+			n, err := manager.Read(buf)
+			if err != nil {
+				close(told)
+				return
+			}
+			select {
+			case told <- string(buf[:n]):
+			default:
+			}
+		}
+	}()
+	t.Setenv("NOTIFY_SOCKET", notify)
+	t.Setenv("WATCHDOG_USEC", "40000")
 	stop := make(chan os.Signal, 1)
 	done := make(chan error, 1)
 	go func() {
 		done <- run([]string{"-conf-dir", conf, "-addon-dir", t.TempDir(), "-system", sys.URL, "-token-file", token, "-port", "0", "-rpc-port", "0", "-no-session-check"}, stop)
 	}()
+	for i, want := range []string{"READY=1", "WATCHDOG=1", "WATCHDOG=1", "WATCHDOG=1"} {
+		select {
+		case got := <-told:
+			if got != want {
+				t.Fatalf("the service manager was told %q as number %d, want %q", got, i+1, want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("the service manager was not told %s", want)
+		}
+	}
 	for deadline := time.Now().Add(10 * time.Second); len(sys.Writes()) < 4; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the outputs were not stopped at the start: %+v", sys.Writes())
@@ -83,6 +117,17 @@ func TestRun(t *testing.T) {
 	if err := <-done; err != nil {
 		t.Fatal(err)
 	}
+	stopping := false
+	for deadline := time.After(10 * time.Second); !stopping; {
+		select {
+		case got := <-told:
+			stopping = got == "STOPPING=1"
+		case <-deadline:
+			t.Fatal("the service manager was not told that the daemon stops")
+		}
+	}
+	// a socket that cannot be: said, and the daemon runs all the same (-check ends before it)
+	t.Setenv("NOTIFY_SOCKET", "")
 	if _, err := os.Stat(filepath.Join(conf, "tree", ".git", "HEAD")); err != nil {
 		t.Fatalf("no history: %v", err)
 	}

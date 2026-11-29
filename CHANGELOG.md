@@ -22,6 +22,10 @@
   at the level chosen, its unlock disarms; the keypad checks the code itself). The alarm log names
   the key. A key is a control device or a panic sensor, never both. An area can let its control
   devices arm anyway while sensors are open.
+- The daemon tells the system's service manager that it is ready and, while its engine answers and
+  none of its timers is overdue, that it is alive - so that a system that sets a watchdog time for
+  the service restarts a daemon that hangs.
+
 - The model of an area and its file format (`areas/<key>.yaml`): sensors with their kinds and
   switches, outputs, the delays, the alarm and light durations, the switches for silent alarms,
   unreachable sensors, lite-rpc clients and programs. At most 8 areas.

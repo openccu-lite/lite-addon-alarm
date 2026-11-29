@@ -7,6 +7,11 @@
 // with their sensors and outputs, the alarm log - on a loopback port the system's web server
 // proxies to, and is an interface process of its own, "Alarm": every area a device that
 // lite-rpc offers like the radios' (internal/rpciface).
+//
+// Where the system's service manager listens (NOTIFY_SOCKET), the daemon tells it that it is
+// ready, and - again and again, each time after its engine answered - that it is alive: with a
+// watchdog time set for the service, a daemon that hangs is restarted, and the restart resumes
+// every area's state.
 package main
 
 import (
@@ -34,10 +39,15 @@ import (
 	"github.com/openccu-lite/lite-addon-alarm/internal/repo"
 	"github.com/openccu-lite/lite-addon-alarm/internal/rpciface"
 	"github.com/openccu-lite/lite-addon-alarm/internal/store"
+	"github.com/openccu-lite/lite-addon-alarm/internal/watchdog"
 )
 
 // version is set by the build (-ldflags "-X main.version=…").
 var version = "dev"
+
+// overdue is how late a timer of the engine may be before the daemon stops telling the
+// system's watchdog that it is alive.
+const overdue = 30 * time.Second
 
 func main() {
 	if err := run(os.Args[1:], make(chan os.Signal, 1)); err != nil {
@@ -227,6 +237,20 @@ func run(args []string, stop chan os.Signal) error {
 		_ = srv.Close()
 	}()
 	logf("%s: serving %s on %s", version, *basePath, l.Addr())
+
+	// the system's service manager, where it listens: ready now, and alive for as long as the
+	// engine answers and none of its timers is overdue
+	wd, every, err := watchdog.Open(os.Getenv)
+	if err != nil {
+		logf("watchdog: %v", err)
+	}
+	defer wd.Close()
+	if wd != nil {
+		logf("%s: telling the service manager every %s that the engine is alive", version, every)
+		_ = wd.Send("READY=1")
+		defer func() { _ = wd.Send("STOPPING=1") }()
+	}
+	go watchdog.Run(ctx, wd, every, func() error { return eng.Healthy(overdue) }, logf)
 
 	// SIGUSR1 writes every area as it is now to the log, one line each
 	signal.Notify(stop, syscall.SIGTERM, syscall.SIGINT, syscall.SIGUSR1)

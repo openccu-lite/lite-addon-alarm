@@ -29,7 +29,10 @@ type slot struct {
 	m     *machine
 	timer clock.Timer
 	// gen tells a timer that was replaced from the one that counts
-	gen   uint64
+	gen uint64
+	// due is when the timer is to come, by the clock that counts time passing (not the wall
+	// clock's date: setting the clock does not move it)
+	due   time.Time
 	saved []byte
 }
 
@@ -122,9 +125,27 @@ func (e *Engine) arm(s *slot, min time.Duration) {
 	if next.IsZero() || e.closed {
 		return
 	}
-	d := max(next.Sub(e.clk.Now()), min)
+	now := e.clk.Now()
+	d := max(next.Sub(now), min)
 	key, gen := s.m.cfg.Key, s.gen
+	s.due = now.Add(max(d, 0))
 	s.timer = e.clk.AfterFunc(d, func() { e.tick(key, gen, next) })
+}
+
+// Healthy says whether the engine does its work: it answers - nothing holds its lock - and no
+// area waits for a timer that should have come more than slack ago. It is what the daemon asks
+// before it tells the system's watchdog that it is alive: an engine that hangs is restarted by
+// the system, and the restart resumes every area's state.
+func (e *Engine) Healthy(slack time.Duration) error {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	now := e.clk.Now()
+	for _, k := range e.keys() {
+		if s := e.areas[k]; s.timer != nil && now.Sub(s.due) > slack {
+			return fmt.Errorf("area %s: a deadline is overdue by %s", k, now.Sub(s.due).Round(time.Second))
+		}
+	}
+	return nil
 }
 
 // tick is a timer coming due. The time waited is measured by the clock's timer; when the wall

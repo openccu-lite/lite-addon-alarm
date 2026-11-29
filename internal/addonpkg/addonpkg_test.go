@@ -15,6 +15,7 @@ import (
 	"github.com/openccu-lite/lite-addon-alarm/internal/engine"
 	"github.com/openccu-lite/lite-addon-alarm/internal/model"
 	"github.com/openccu-lite/lite-addon-alarm/internal/rpciface"
+	"github.com/openccu-lite/lite-addon-alarm/internal/watchdog"
 )
 
 func read(t *testing.T, path string) string {
@@ -51,7 +52,8 @@ func TestManifest(t *testing.T) {
 				Name string `json:"name"`
 				Port int    `json:"port"`
 			} `json:"rpc_interface"`
-			Note map[string]string `json:"note"`
+			Watchdog int               `json:"watchdog_seconds"`
+			Note     map[string]string `json:"note"`
 		} `json:"runtime"`
 	}
 	if err := json.Unmarshal([]byte(read(t, "addon/openccu-lite.json")), &m); err != nil {
@@ -74,6 +76,10 @@ func TestManifest(t *testing.T) {
 	}
 	// the interface process: the name and the loopback port the code has (below the ports
 	// Linux hands out to outgoing connections), and the scope its names need
+	// the watchdog time: what the daemon's signs of life are made for - two of them fit into it
+	if m.Runtime.Watchdog != watchdog.Seconds || m.Runtime.Watchdog < 10 || m.Runtime.Watchdog > 600 {
+		t.Fatalf("the manifest's watchdog_seconds: %d, the code has %d", m.Runtime.Watchdog, watchdog.Seconds)
+	}
 	if m.Runtime.RPC.Name != rpciface.Interface || m.Runtime.RPC.Port != rpciface.Port || rpciface.Port >= 32768 || rpciface.Port < 1024 {
 		t.Fatalf("the interface in the manifest: %+v, the code has %s on %d", m.Runtime.RPC, rpciface.Interface, rpciface.Port)
 	}
