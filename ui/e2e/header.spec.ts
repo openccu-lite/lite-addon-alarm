@@ -1,6 +1,6 @@
 import {expect, test, type Page} from '@playwright/test';
 
-import {quiet, report, SMOKE} from './house.js';
+import {quiet, report, SMOKE, withHeader} from './house.js';
 
 // The bar on top of the page is homematic-manager's : one flat line of the kit's header
 // height (36 px) with a hairline under it, the tabs as tall as the bar and lying on the hairline,
@@ -10,6 +10,9 @@ import {quiet, report, SMOKE} from './house.js';
 // run it at desktop and phone width, light and dark, here in both languages.
 
 const BAR = 36;
+
+// the page's navigation is the panel at the side; this is the bar, for the pages of these tests
+test.beforeEach(({page}) => withHeader(page));
 
 type Box = {x: number; y: number; w: number; h: number; mid: number};
 

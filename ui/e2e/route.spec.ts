@@ -1,6 +1,6 @@
 import {expect, test} from '@playwright/test';
 
-import {quiet} from './house.js';
+import {expectPlace, place, quiet} from './house.js';
 
 // The page in the address: every tab, and for the sensors, the outputs and the log the area,
 // is a hash route - a reload stays, a link opens the place, back and forward walk through what
@@ -22,7 +22,8 @@ test('every tab has its address: a click, a reload, back and forward', async ({p
         ['Alarm log', 'log', '#/log'],
     ];
     for (const [name, id, want] of steps) {
-        await page.getByRole('tab', {name, exact: true}).click();
+        await expectPlace(page, id, name);
+        await place(page, id).click();
         await expect(page.getByTestId(`page-${id}`)).toBeVisible();
         await expect.poll(() => hash(page)).toBe(want);
         await page.reload();
@@ -59,7 +60,7 @@ test('a link opens the place: an area\'s sensors, its outputs, its log', async (
     await page.goto('./#/outputs/haus');
     await expect(page.getByTestId('output-table')).toContainText('Sirene Flur');
     // the tab keeps the area when the next tab shows one too
-    await page.getByRole('tab', {name: 'Sensors', exact: true}).click();
+    await place(page, 'sensors').click();
     await expect.poll(() => hash(page)).toBe('#/sensors/haus');
 
     await page.goto('./#/log/garage');
@@ -102,7 +103,7 @@ test('the page in a frame, as the system\'s shell shows it, keeps its routes', a
     await page.setContent(`<iframe id="f" src="${test.info().project.use.baseURL}?theme=dark&lang=de#/log" style="width:100%;height:600px;border:0"></iframe>`);
     const frame = page.frameLocator('#f');
     await expect(frame.getByTestId('page-log')).toBeVisible();
-    await frame.getByRole('tab').first().click();
+    await place(frame, 'dashboard').click();
     await expect(frame.getByTestId('page-dashboard')).toBeVisible();
     expect(await page.frames()[1]!.evaluate(() => location.hash)).toBe('#/dashboard');
 });

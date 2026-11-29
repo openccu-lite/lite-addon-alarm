@@ -4,7 +4,7 @@ Alarm is an alarm system for openccu-lite: areas that are armed and disarmed as 
 
 ## <a id="overview"></a>Overview
 
-The page has five tabs: **Overview** (the dashboard), **Areas**, **Sensors**, **Outputs** and **Alarm log**. The address names the tab, and for the sensors and outputs the area: a reload stays where it was, a bookmark opens it, and the browser's back and forward walk through what was shown.
+The page has five places, in the panel at its left side: **Overview** (the dashboard), **Areas**, **Sensors**, **Outputs** and **Alarm log**. The button on top of the panel folds it to its icons; on a phone the icons are what is shown, and the button opens the panel over the page. The lists of sensors, of outputs and the alarm log are tables: a click on a column's label sorts by it, the search field looks through every column. The address names the place, and for the sensors and outputs the area: a reload stays where it was, a bookmark opens it, and the browser's back and forward walk through what was shown.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/en/dashboard-dark.png"><img alt="The dashboard with two areas" src="../screenshots/en/dashboard.png"></picture>
 
@@ -61,7 +61,7 @@ The sirens stop by themselves after the alarm duration, the lights after the lig
 
 ### <a id="alarm-memory"></a>The alarm memory
 
-After an alarm the panel keeps what happened - "Alarm memory · Intrusion · Front door · 21:14" and how many more sensors were active - until you press **Acknowledge**. The bar on top of the page counts the areas with an alarm that is not acknowledged.
+After an alarm the panel keeps what happened - "Alarm memory · Intrusion · Front door · 21:14" and how many more sensors were active - until you press **Acknowledge**. The panel at the side counts the areas with an alarm that is not acknowledged, and leads to them.
 
 ### <a id="warnings"></a>Warnings
 

@@ -1,7 +1,8 @@
 <script lang="ts">
     // The sensors of an area: what each is, at which levels it is watched, its live state and
     // when it last became active - walk through the house and watch that column: the walk test.
-    import {Dialog} from 'occulite-ui';
+    import {DataTable, Dialog} from 'occulite-ui';
+    import type {DataTableColumn} from 'occulite-ui/table';
     import {i18n, t} from 'occulite-ui/i18n';
 
     import AreaSwitch from './AreaSwitch.svelte';
@@ -25,7 +26,9 @@
         sensorByHand,
         sensorFromProposal,
         sensorKindLabel,
+        sensorOptions,
         sensorState,
+        type Area,
         type AreaConfig,
         type Candidate,
         type Device,
@@ -138,6 +141,25 @@
 
     const taken = (c: Candidate) => (overview.areas.some((a) => a.key === shown?.key && a.config.sensors.some((s) => channelOf(s.datapoint) === c.channel)) ? t('is a sensor of this area') : '');
     const configOf = (datapoint: string) => shown?.config.sensors.find((s) => s.datapoint === datapoint);
+
+    // The list is homematic-manager's table (the kit's DataTable): each column has its width, so
+    // nothing moves when a state changes or the list is sorted; what a cell shows is drawn below,
+    // what it sorts and is searched by is said here.
+    type Row = Area['sensors'][number];
+    const levelMark = (s: Row, level: string) => (alwaysKind(s.kind) || configOf(s.datapoint)?.always ? '∞' : configOf(s.datapoint)?.levels.includes(level) ? '✓' : '');
+    // (the state stands beside the name: at a phone's width the two are what is seen first)
+    const columns = $derived<DataTableColumn<Row>[]>([
+        {key: 'name', label: t('Name'), width: 190, minWidth: 110, value: (s) => s.label},
+        {key: 'state', label: t('State'), width: 196, fixed: true, value: (s) => sensorState(s, t).text},
+        {key: 'kind', label: t('Kind'), width: 90, fixed: true, value: (s) => sensorKindLabel(s.kind, t)},
+        {key: 'perimeter', label: t('Perimeter'), width: 84, fixed: true, align: 'center', value: (s) => levelMark(s, 'perimeter'), emptyLast: true},
+        {key: 'full', label: t('Full protection'), width: 84, fixed: true, align: 'center', value: (s) => levelMark(s, 'full'), emptyLast: true},
+        {key: 'options', label: t('Options'), width: 200, minWidth: 90, value: (s) => sensorOptions(configOf(s.datapoint), t).join(', '), emptyLast: true},
+        {key: 'last', label: t('Last activation'), width: 112, fixed: true, value: (s) => (s.last_active ? ago(s.last_active, now, t) : ''), sortValue: (s) => (s.last_active ? Date.parse(s.last_active) : ''), emptyLast: true},
+        {key: 'datapoint', label: t('Datapoint'), width: 240, minWidth: 90, value: (s) => s.datapoint},
+        ...(admin ? [{key: 'actions', label: '', width: 72, fixed: true, align: 'right' as const, sortable: false, filterable: false}] : []),
+    ]);
+
 </script>
 
 <section class="alm-section" data-testid="sensors">
@@ -157,59 +179,44 @@
         {#if shown.sensors.length === 0}
             <p class="alm-muted" data-testid="sensors-none">{t('This area has no sensor yet.')}</p>
         {:else}
-            <table class="alm-grid alm-grid-cards" data-testid="sensor-table">
-                <thead>
-                    <tr>
-                        <th>{t('Name')}</th>
-                        <th>{t('Kind')}</th>
-                        <th>{t('State')}</th>
-                        <th class="alm-center" title={t('at home - doors and windows')}>{t('Perimeter')}</th>
-                        <th class="alm-center" title={t('away - all sensors')}>{t('Full protection')}</th>
-                        <th>{t('Options')}</th>
-                        <th>{t('Last activation')}</th>
-                        {#if admin}<th></th>{/if}
-                    </tr>
-                </thead>
-                <tbody>
-                    {#each shown.sensors as s (s.datapoint)}
+            <div class="alm-tablebox">
+                <DataTable rows={shown.sensors} {columns} getId={(s) => s.datapoint} overscan={shown.sensors.length} columnFilterRow={false} searchBox searchLabel={t('Search…')}
+                    caption={t('Sensors')} countText={t('{n} sensors', {n: shown.sensors.length}, shown.sensors.length)} noMatchText={t('No sensor matches the search.')}
+                    rowTestId={(s) => 'sensor-' + s.datapoint} testId="sensor-table">
+                    {#snippet cell(s, column)}
                         {@const cfg = configOf(s.datapoint)}
-                        {@const state = sensorState(s, t)}
-                        <tr data-testid="sensor-{s.datapoint}">
-                            <td data-label={t('Name')}>
-                                <div class="alm-cell-main" title={s.label}>{s.label}</div>
-                                <div class="alm-cell-sub" title={s.datapoint}>{s.system_name && s.system_name !== s.label ? s.system_name + ' · ' : ''}{s.datapoint}</div>
-                            </td>
-                            <td data-label={t('Kind')}>{sensorKindLabel(s.kind, t)}</td>
-                            <td data-label={t('State')}>
+                        {#if column.key === 'name'}
+                            <span class="alm-cut alm-cell-main" title={s.system_name && s.system_name !== s.label ? s.label + ' · ' + s.system_name : s.label}>{s.label}</span>
+                        {:else if column.key === 'datapoint'}
+                            <span class="alm-cut alm-cell-sub" title={s.datapoint}>{s.datapoint}</span>
+                        {:else if column.key === 'kind'}
+                            <span class="alm-cut">{sensorKindLabel(s.kind, t)}</span>
+                        {:else if column.key === 'state'}
+                            {@const state = sensorState(s, t)}
+                            <span class="alm-statecell">
                                 <span class="alm-pill" data-look={state.look} title={state.text} data-testid="sensor-state">{state.text}</span>
                                 <span class="alm-flags">
                                     <span class="alm-flag" class:alm-flag-on={s.low_battery} title={s.low_battery ? t('battery low') : ''}><Icon name="battery" size={15} /></span>
                                     <span class="alm-flag" class:alm-flag-on={s.bypassed} title={s.bypassed ? t('bypassed') : ''} data-testid="sensor-bypassed"><Icon name="eye" size={15} /></span>
                                 </span>
-                            </td>
-                            <td class="alm-center" data-label={t('Perimeter')}>{#if alwaysKind(s.kind) || cfg?.always}<span class="alm-always" title={t('always active')}>∞</span>{:else if cfg?.levels.includes('perimeter')}<Icon name="check" />{:else}<span class="alm-dash-mark">–</span>{/if}</td>
-                            <td class="alm-center" data-label={t('Full protection')}>{#if alwaysKind(s.kind) || cfg?.always}<span class="alm-always" title={t('always active')}>∞</span>{:else if cfg?.levels.includes('full')}<Icon name="check" />{:else}<span class="alm-dash-mark">–</span>{/if}</td>
-                            <td data-label={t('Options')}>
-                                <span class="alm-options">
-                                    {#if cfg?.entry_delay}<span class="alm-tag">{t('entry delay')}</span>{/if}
-                                    {#if cfg?.always}<span class="alm-tag">{t('always active')}</span>{/if}
-                                    {#if cfg?.may_be_open}<span class="alm-tag">{t('may be open')}</span>{/if}
-                                    {#if cfg?.silent}<span class="alm-tag">{t('silent')}</span>{/if}
-                                </span>
-                            </td>
-                            <td data-label={t('Last activation')}>
-                                <span class="alm-last" title={clock(s.last_active, i18n.language, now)} data-testid="sensor-last">{s.last_active ? ago(s.last_active, now, t) : '–'}</span>
-                            </td>
-                            {#if admin}
-                                <td class="alm-rowbuttons">
-                                    <button class="hmm-button alm-square" title={t('Edit')} aria-label={t('Edit')} onclick={() => cfg && edit(cfg)} data-testid="sensor-edit"><Icon name="edit" /></button>
-                                    <button class="hmm-button alm-square" title={t('Remove')} aria-label={t('Remove')} onclick={() => { removing = cfg ?? null; removeError = ''; }} data-testid="sensor-delete"><Icon name="trash" /></button>
-                                </td>
-                            {/if}
-                        </tr>
-                    {/each}
-                </tbody>
-            </table>
+                            </span>
+                        {:else if column.key === 'perimeter' || column.key === 'full'}
+                            {#if alwaysKind(s.kind) || cfg?.always}<span class="alm-always" title={t('always active')}>∞</span>{:else if cfg?.levels.includes(column.key)}<Icon name="check" />{:else}<span class="alm-dash-mark">–</span>{/if}
+                        {:else if column.key === 'options'}
+                            <span class="alm-options" title={sensorOptions(cfg, t).join(', ')}>
+                                {#each sensorOptions(cfg, t) as option (option)}<span class="alm-tag">{option}</span>{/each}
+                            </span>
+                        {:else if column.key === 'last'}
+                            <span class="alm-cut alm-last" title={clock(s.last_active, i18n.language, now)} data-testid="sensor-last">{s.last_active ? ago(s.last_active, now, t) : '–'}</span>
+                        {:else}
+                            <span class="alm-rowbuttons">
+                                <button class="hmm-button alm-square" title={t('Edit')} aria-label={t('Edit')} onclick={() => cfg && edit(cfg)} data-testid="sensor-edit"><Icon name="edit" /></button>
+                                <button class="hmm-button alm-square" title={t('Remove')} aria-label={t('Remove')} onclick={() => { removing = cfg ?? null; removeError = ''; }} data-testid="sensor-delete"><Icon name="trash" /></button>
+                            </span>
+                        {/if}
+                    {/snippet}
+                </DataTable>
+            </div>
         {/if}
     {/if}
 </section>

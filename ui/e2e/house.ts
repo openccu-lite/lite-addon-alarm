@@ -1,4 +1,4 @@
-import {expect, type Locator, type Page} from '@playwright/test';
+import {expect, type FrameLocator, type Locator, type Page} from '@playwright/test';
 
 // The house the specs share: the daemon with the areas of e2e/seed against the fake system
 // (cmd/fakesystem), whose /dev/ routes let a test be the house - a door opens, a battery runs
@@ -73,6 +73,42 @@ export async function quiet() {
             return o.areas.every((a) => a.status === 'DISARMED' && a.alarm === null && a.sensors.every((s) => s.known && !s.active));
         })
         .toBe(true);
+}
+
+// The navigation is the panel at the side or the bar on top (src/nav.ts); what a test needs of it
+// is the same in both.
+
+/** A place of the navigation: the panel's entry or the bar's tab. */
+export const place = (page: Page | FrameLocator, id: string): Locator => page.locator(`[data-nav="${id}"], #tab-${id}`);
+
+/** What an entry of the navigation says: its text, or - folded to its icon - its name. */
+const said = (entry: Locator) => entry.evaluate((el) => el.getAttribute('aria-label') ?? (el.textContent ?? '').replace(/\s+/g, ' ').trim());
+
+/** The names of the places, in order. */
+export async function placeNames(page: Page): Promise<string[]> {
+    const all = await page.locator('[data-nav], [role=tab]').all();
+    return Promise.all(all.map(said));
+}
+
+/** Holds a place to its name. */
+export async function expectPlace(page: Page, id: string, name: string) {
+    await expect.poll(() => said(place(page, id))).toBe(name);
+}
+
+/** Holds the count of open alarms to what it says ("1 alarm"). */
+export async function expectAlarms(page: Page, text: string) {
+    await expect.poll(async () => ((await alarmCount(page).count()) ? said(alarmCount(page)) : '')).toContain(text);
+}
+
+/** The count of alarms that are not acknowledged: the panel's entry (there only while one is), or the bar's badge (hidden while none is). */
+export const alarmCount = (page: Page): Locator => page.locator('[data-action=alarms], [data-testid=alarm-badge]');
+
+/** The page once it has the addon's answer. */
+export const loaded = (page: Page): Locator => page.locator('main[data-loaded]');
+
+/** The bar on top instead of the panel at the side, for this test's pages. */
+export async function withHeader(page: Page) {
+    await page.addInitScript(() => localStorage.setItem('alarm.nav', 'header'));
 }
 
 /** An area's panel on the dashboard. */

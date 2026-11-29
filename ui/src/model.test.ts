@@ -327,6 +327,13 @@ describe('the log', () => {
         expect(text('refused', {detail: 'acknowledge: not allowed for this source'})).toBe('Acknowledging refused: not allowed for this source');
         expect(text('refused', {detail: 'test: not allowed for this source', sensors: ['Sirene']})).toBe('Test refused - not allowed for this source: Sirene');
         expect(text('refused', {detail: 'test: only while disarmed and no alarm is running', sensors: ['Sirene']})).toBe('Test refused - only while disarmed and no alarm is running: Sirene');
+        // the switches of a sensor and of an output, as the lists name them
+        expect(m.sensorOptions({datapoint: 'a/b:1/C', name: '', kind: 'door', levels: [], entry_delay: true, always: true, may_be_open: true, silent: true, active: []}, t)).toEqual(['entry delay', 'always active', 'may be open', 'silent']);
+        expect(m.sensorOptions({datapoint: 'a/b:1/C', name: '', kind: 'door', levels: [], entry_delay: false, always: false, may_be_open: false, silent: false, active: []}, t)).toEqual([]);
+        expect(m.sensorOptions(undefined, t)).toEqual([]);
+        expect(m.outputOptions({channel: 'a/b:1', name: '', type: 'siren', on: [], not_when_silent: true, confirm: true, values: {}}, t)).toEqual(['confirmation tones', 'not at a silent alarm']);
+        expect(m.outputOptions({channel: 'a/b:1', name: '', type: 'siren', on: [], not_when_silent: false, confirm: false, values: {}}, t)).toEqual([]);
+        expect(m.outputOptions(undefined, t)).toEqual([]);
         // a datapoint typed by hand: a key is a panic key, the rest a window at both levels
         expect(m.sensorByHand('BidCos-RF/BidCoS-RF:1/PRESS_SHORT')).toMatchObject({kind: 'panic', levels: [], always: false});
         expect(m.sensorByHand('HmIP-RF/000A:1/PRESS_LONG').kind).toBe('panic');

@@ -26,7 +26,7 @@ test('without an area the dashboard leads to the first one', async ({page}) => {
     await page.getByTestId('area-name').fill('Haus und Hof');
     await page.getByTestId('area-save').click();
     await expect(page.getByTestId('area-row-haus-und-hof')).toBeVisible();
-    await page.getByRole('tab').first().click();
+    await page.locator('[data-nav=dashboard], #tab-dashboard').click();
     const card = page.getByTestId('area-haus-und-hof');
     await expect(card.getByTestId('status')).toHaveText('Disarmed');
     await expect(card.getByTestId('readiness')).toHaveText('Ready');

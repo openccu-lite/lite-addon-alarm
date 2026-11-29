@@ -1,6 +1,6 @@
 import {expect, test, type Browser} from '@playwright/test';
 
-import {api, card, DOOR, GARAGE_DOOR, quiet, report, restore} from './house.js';
+import {api, card, DOOR, GARAGE_DOOR, quiet, report, restore, loaded} from './house.js';
 
 // The guide's pictures (docs/screenshots/<language>/): taken only when they are asked for
 // (scripts/screenshots.sh), in the first project, light and dark, German and English.
@@ -19,7 +19,7 @@ async function shoot(browser: Browser, base: string, name: string, path: string,
             const context = await browser.newContext({baseURL: base, locale, colorScheme, viewport: size, deviceScaleFactor: 2, reducedMotion: 'reduce'});
             const page = await context.newPage();
             await page.goto('./' + path);
-            await expect(page.getByTestId('version')).toBeVisible();
+            await expect(loaded(page)).toBeVisible();
             if (prepare) await prepare(page);
             await page.waitForTimeout(400);
             await page.screenshot({path: `${OUT}/${lang}/${name}${suffix}.png`});

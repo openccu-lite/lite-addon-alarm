@@ -1,6 +1,6 @@
 import {expect, test, type Page} from '@playwright/test';
 
-import {api, card, dev, doing, DOOR, isPhone, level, MOTION, overview, quiet, report, SIREN, SMOKE, WINDOW, writes} from './house.js';
+import {alarmCount, expectAlarms, api, card, dev, doing, DOOR, isPhone, level, MOTION, overview, quiet, report, SIREN, SMOKE, WINDOW, writes, placeNames} from './house.js';
 
 // The dashboard: an area from arming through the countdowns to the alarm and back, arming over
 // an open sensor, the view of a login that may not operate, the warnings. The house's delays are
@@ -84,7 +84,7 @@ test('an area from arming to the alarm and back: countdowns, silence, disarm, ac
     await expect(haus).toHaveAttribute('data-tone', 'alarm');
     await expect(haus.getByTestId('alarm-title')).toHaveText('Alarm · Intrusion');
     await expect(haus.getByTestId('alarm-sensor')).toContainText('Haustür');
-    await expect(page.getByTestId('alarm-badge')).toHaveText('1 alarm');
+    await expectAlarms(page, '1 alarm');
     await expect(page.getByTestId('latest')).toContainText('Alarm (Intrusion): Haustür');
     await expect.poll(async () => (await doing(SIREN)).doing.Acoustic).toBe('FREQUENCY_RISING');
     expect((await doing(SIREN)).doing.Forever).toBe(false);
@@ -105,11 +105,11 @@ test('an area from arming to the alarm and back: countdowns, silence, disarm, ac
     await haus.getByTestId('disarm').click();
     await expect(haus.getByTestId('status')).toHaveText('Disarmed');
     await expect(haus.getByTestId('alarm-title')).toHaveText('Alarm memory · Intrusion');
-    await expect(page.getByTestId('alarm-badge')).toBeVisible();
+    await expect(alarmCount(page)).toBeVisible();
     await same('with the alarm memory');
     await haus.getByTestId('acknowledge').click();
     await expect(haus.getByTestId('alarm-title')).toHaveCount(0);
-    await expect(page.getByTestId('alarm-badge')).toBeHidden();
+    await expect(alarmCount(page)).toBeHidden();
     // (the door is still open: it stands where the alarm was)
     await expect(haus.getByTestId('noted')).toContainText('Haustür');
     await same('at the end');
@@ -242,7 +242,7 @@ test('the dashboard in German, in the dark, at a phone\'s width and with less mo
     await expect(haus.getByTestId('readiness')).toHaveText('Bereit');
     await expect(haus.getByTestId('arm-perimeter')).toHaveText('Hüllschutz');
     await expect(haus.getByTestId('arm-full')).toHaveText('Vollschutz');
-    await expect(page.getByRole('tab')).toHaveText(['Übersicht', 'Bereiche', 'Melder', 'Signalgeber', 'Alarmprotokoll']);
+    await expect.poll(() => placeNames(page)).toEqual(['Übersicht', 'Bereiche', 'Melder', 'Signalgeber', 'Alarmprotokoll']);
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 
     // dark is dark and light is light, and a state's colour is read on both

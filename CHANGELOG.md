@@ -33,7 +33,10 @@
     activation (the walk test); outputs with a siren's tone and light lists and "Test" - on for
     five seconds, only while the area is disarmed and no alarm runs, noted in the log; the alarm
     log by area and kind, and as CSV;
-  - every tab and area in the address: reload, links, back and forward;
+  - the navigation as a panel at the side that folds to its icons and, on a phone, opens over the
+    page - no second bar under the system's own; the lists of sensors and outputs and the alarm
+    log as tables that sort by a click on a column and search through all of them;
+  - every place and area in the address: reload, links, back and forward;
   - behind the system's login: reading shows the dashboard, operating arms and disarms, only
     administering changes areas and tests outputs.
 - The guide, German and English, with pictures; the page's ?-icons open its sections.

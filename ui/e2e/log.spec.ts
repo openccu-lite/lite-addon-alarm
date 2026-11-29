@@ -30,8 +30,9 @@ test('the log names who did what, by area and by kind, and exports as CSV', asyn
     await expect(list).toContainText('Armed: Full protection');
     await expect(list).toContainText('Perimeter refused - not ready: Fenster Küche');
     // who: the login's name, and the area while all are shown
-    const armed = list.locator('li', {hasText: 'Armed: Perimeter'}).first();
-    await expect(armed).toContainText('Haus · dev');
+    const armed = list.locator('.hmm-tr', {hasText: 'Armed: Perimeter'}).first();
+    await expect(armed).toContainText('Haus');
+    await expect(armed.getByTestId('log-who')).toHaveText('dev');
     // the newest first
     const texts = await list.locator('.alm-log-text').allTextContents();
     expect(texts.indexOf('Battery low: Fenster Küche')).toBeLessThan(texts.indexOf('Alarm acknowledged'));
@@ -54,12 +55,23 @@ test('the log names who did what, by area and by kind, and exports as CSV', asyn
     await expect(list).toContainText('Armed: Full protection');
     await expect(list).not.toContainText('Rauchmelder Flur');
     expect(await page.evaluate(() => location.hash)).toBe('#/log/garage');
-    const n = await list.locator('li').count();
+    // (one area's log: the area's column is gone)
+    await expect(list.getByRole('columnheader', {name: 'Area'})).toHaveCount(0);
+    // (the table draws the rows that are in view; the count is the log's)
+    const n = ((await (await api('GET', 'log?area=garage')).json()) as {entries: unknown[]}).entries.length;
     await expect(page.getByTestId('log-count')).toHaveText(`${n} entries`);
 
     // it follows what happens while it is shown
     await api('POST', 'areas/garage/disarm');
-    await expect(list.locator('li').first()).toContainText('Disarmed');
+    await expect(list.locator('.hmm-tr').first()).toContainText('Disarmed');
+
+    // the table's own: a search over every column, and sorting by a click on a label
+    await list.getByPlaceholder('Search…').fill('full protection');
+    await expect(list.locator('.hmm-tr').first()).toContainText('Armed: Full protection');
+    for (const text of await list.locator('.hmm-tr').allInnerTexts()) expect(text).toContain('Full protection');
+    await list.getByPlaceholder('Search…').fill('');
+    await list.getByRole('columnheader', {name: 'Time'}).click();
+    await expect(list.locator('.hmm-tr').first()).not.toContainText('Disarmed');
 
     // as a file: the texts as the page shows them
     const href = await page.getByTestId('log-csv').getAttribute('href');

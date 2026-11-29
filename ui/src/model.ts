@@ -456,6 +456,18 @@ export function sensorState(s: SensorView, t: T): SensorState {
     return {text: t('quiet'), look: 'quiet'};
 }
 
+/** A sensor's switches as the list names them: entry delay, always active, may be open, silent. */
+export function sensorOptions(cfg: SensorConfig | undefined, t: T): string[] {
+    if (!cfg) return [];
+    return [cfg.entry_delay && t('entry delay'), cfg.always && t('always active'), cfg.may_be_open && t('may be open'), cfg.silent && t('silent')].filter((x): x is string => !!x);
+}
+
+/** An output's switches as the list names them. */
+export function outputOptions(cfg: OutputConfig | undefined, t: T): string[] {
+    if (!cfg) return [];
+    return [cfg.confirm && t('confirmation tones'), cfg.not_when_silent && t('not at a silent alarm')].filter((x): x is string => !!x);
+}
+
 /** Whether a sensor of a kind is watched in every state without the file saying so. */
 export const alwaysKind = (kind: string) => kind === 'hazard' || kind === 'panic';
 

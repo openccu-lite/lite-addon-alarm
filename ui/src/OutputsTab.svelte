@@ -1,7 +1,8 @@
 <script lang="ts">
     // The outputs of an area: sirens, lights and switches, what each reacts to, and "Test" -
     // on for five seconds, only while the area is disarmed, with an entry in the log.
-    import {Dialog} from 'occulite-ui';
+    import {DataTable, Dialog} from 'occulite-ui';
+    import type {DataTableColumn} from 'occulite-ui/table';
     import {t} from 'occulite-ui/i18n';
 
     import AreaSwitch from './AreaSwitch.svelte';
@@ -19,10 +20,12 @@
         entryLabel,
         fitOutput,
         newOutput,
+        outputOptions,
         outputState,
         outputTypeLabel,
         pickArea,
         problemAt,
+        type Area,
         type AreaConfig,
         type Candidate,
         type Device,
@@ -137,6 +140,20 @@
         return owner ? t('is an output of {area}', {area: owner.name}) : '';
     }
     const configOf = (channel: string) => shown?.config.outputs.find((o) => o.channel === channel);
+
+    // the list is homematic-manager's table, as the sensors' is
+    type Row = Area['outputs'][number];
+    const kinds = (o: Row) => (configOf(o.channel)?.on ?? []).map((k) => alarmKindLabel(k, t));
+    const columns = $derived<DataTableColumn<Row>[]>([
+        {key: 'name', label: t('Name'), width: 190, minWidth: 124, value: (o) => o.label},
+        {key: 'state', label: t('State'), width: 176, fixed: true, value: (o) => outputState(o, t).text},
+        {key: 'type', label: t('Type'), width: 90, fixed: true, value: (o) => outputTypeLabel(o.type, t)},
+        {key: 'on', label: t('At'), width: 230, minWidth: 110, value: (o) => kinds(o).join(', '), emptyLast: true},
+        {key: 'options', label: t('Options'), width: 210, minWidth: 110, value: (o) => outputOptions(configOf(o.channel), t).join(', '), emptyLast: true},
+        {key: 'channel', label: t('Channel'), width: 210, minWidth: 110, value: (o) => o.channel},
+        ...(admin ? [{key: 'actions', label: '', width: 176, fixed: true, align: 'right' as const, sortable: false, filterable: false}] : []),
+    ]);
+
 </script>
 
 <section class="alm-section" data-testid="outputs">
@@ -159,53 +176,40 @@
         {#if shown.outputs.length === 0}
             <p class="alm-muted" data-testid="outputs-none">{t('This area has no output yet: an alarm shows on the dashboard and in the log only.')}</p>
         {:else}
-            <table class="alm-grid alm-grid-cards" data-testid="output-table">
-                <thead>
-                    <tr>
-                        <th>{t('Name')}</th>
-                        <th>{t('Type')}</th>
-                        <th>{t('At')}</th>
-                        <th>{t('Options')}</th>
-                        <th>{t('State')}</th>
-                        {#if admin}<th></th>{/if}
-                    </tr>
-                </thead>
-                <tbody>
-                    {#each shown.outputs as o (o.channel)}
+            <div class="alm-tablebox">
+                <DataTable rows={shown.outputs} {columns} getId={(o) => o.channel} overscan={shown.outputs.length} columnFilterRow={false} searchBox searchLabel={t('Search…')}
+                    caption={t('Outputs')} countText={t('{n} outputs', {n: shown.outputs.length}, shown.outputs.length)} noMatchText={t('No output matches the search.')}
+                    rowTestId={(o) => 'output-' + o.channel} testId="output-table">
+                    {#snippet cell(o, column)}
                         {@const cfg = configOf(o.channel)}
-                        {@const state = outputState(o, t)}
-                        <tr data-testid="output-{o.channel}">
-                            <td data-label={t('Name')}>
-                                <div class="alm-cell-main" title={o.label}>{o.label}</div>
-                                <div class="alm-cell-sub" title={o.channel}>{o.system_name && o.system_name !== o.label ? o.system_name + ' · ' : ''}{o.channel}</div>
-                            </td>
-                            <td data-label={t('Type')}>{outputTypeLabel(o.type, t)}</td>
-                            <td data-label={t('At')}>
-                                <span class="alm-options">{#each cfg?.on ?? [] as k (k)}<span class="alm-tag">{alarmKindLabel(k, t)}</span>{/each}</span>
-                            </td>
-                            <td data-label={t('Options')}>
-                                <span class="alm-options">
-                                    {#if cfg?.confirm}<span class="alm-tag">{t('confirmation tones')}</span>{/if}
-                                    {#if cfg?.not_when_silent}<span class="alm-tag">{t('not at a silent alarm')}</span>{/if}
-                                </span>
-                            </td>
-                            <td data-label={t('State')}>
+                        {#if column.key === 'name'}
+                            <span class="alm-cut alm-cell-main" title={o.system_name && o.system_name !== o.label ? o.label + ' · ' + o.system_name : o.label}>{o.label}</span>
+                        {:else if column.key === 'channel'}
+                            <span class="alm-cut alm-cell-sub" title={o.channel}>{o.channel}</span>
+                        {:else if column.key === 'type'}
+                            <span class="alm-cut">{outputTypeLabel(o.type, t)}</span>
+                        {:else if column.key === 'on'}
+                            <span class="alm-options" title={kinds(o).join(', ')}>{#each kinds(o) as k (k)}<span class="alm-tag">{k}</span>{/each}</span>
+                        {:else if column.key === 'options'}
+                            <span class="alm-options" title={outputOptions(cfg, t).join(', ')}>{#each outputOptions(cfg, t) as option (option)}<span class="alm-tag">{option}</span>{/each}</span>
+                        {:else if column.key === 'state'}
+                            {@const state = outputState(o, t)}
+                            <span class="alm-statecell">
                                 <span class="alm-pill" data-look={state.look} title={o.failed || state.text} data-testid="output-state">{state.text}</span>
                                 <span class="alm-flags"><span class="alm-flag" class:alm-flag-on={o.low_battery} title={o.low_battery ? t('battery low') : ''}><Icon name="battery" size={15} /></span></span>
-                            </td>
-                            {#if admin}
-                                <td class="alm-rowbuttons">
-                                    <button class="hmm-button alm-iconbutton alm-test" disabled={!testable || o.testing || busy === shown.key} title={testable ? t('On for 5 seconds') : t('Outputs are tested only while the area is disarmed and no alarm is running.')} onclick={() => ontest(shown.key, o.channel)} data-testid="output-test">
-                                        <Icon name="play" />{t('Test')}
-                                    </button>
-                                    <button class="hmm-button alm-square" title={t('Edit')} aria-label={t('Edit')} onclick={() => cfg && edit(cfg)} data-testid="output-edit"><Icon name="edit" /></button>
-                                    <button class="hmm-button alm-square" title={t('Remove')} aria-label={t('Remove')} onclick={() => { removing = cfg ?? null; removeError = ''; }} data-testid="output-delete"><Icon name="trash" /></button>
-                                </td>
-                            {/if}
-                        </tr>
-                    {/each}
-                </tbody>
-            </table>
+                            </span>
+                        {:else}
+                            <span class="alm-rowbuttons">
+                                <button class="hmm-button alm-iconbutton alm-test" disabled={!testable || o.testing || busy === shown.key} title={testable ? t('On for 5 seconds') : t('Outputs are tested only while the area is disarmed and no alarm is running.')} onclick={() => ontest(shown.key, o.channel)} data-testid="output-test">
+                                    <Icon name="play" />{t('Test')}
+                                </button>
+                                <button class="hmm-button alm-square" title={t('Edit')} aria-label={t('Edit')} onclick={() => cfg && edit(cfg)} data-testid="output-edit"><Icon name="edit" /></button>
+                                <button class="hmm-button alm-square" title={t('Remove')} aria-label={t('Remove')} onclick={() => { removing = cfg ?? null; removeError = ''; }} data-testid="output-delete"><Icon name="trash" /></button>
+                            </span>
+                        {/if}
+                    {/snippet}
+                </DataTable>
+            </div>
         {/if}
     {/if}
 </section>

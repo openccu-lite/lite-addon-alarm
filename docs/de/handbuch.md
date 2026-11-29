@@ -4,7 +4,7 @@ Alarm ist eine Alarmanlage für openccu-lite: Bereiche, die als Ganzes scharf un
 
 ## <a id="overview"></a>Überblick
 
-Die Seite hat fünf Reiter: **Übersicht**, **Bereiche**, **Melder**, **Signalgeber** und **Alarmprotokoll**. Die Adresse nennt den Reiter und bei Meldern und Signalgebern den Bereich: ein Neuladen bleibt, wo es war, ein Lesezeichen öffnet die Stelle, und Zurück und Vor des Browsers gehen durch, was gezeigt wurde.
+Die Seite hat fünf Orte, in der Leiste an ihrer linken Seite: **Übersicht**, **Bereiche**, **Melder**, **Signalgeber** und **Alarmprotokoll**. Der Knopf oben in der Leiste klappt sie auf ihre Symbole ein; am Telefon sind die Symbole das, was zu sehen ist, und der Knopf öffnet die Leiste über der Seite. Die Listen der Melder, der Signalgeber und das Alarmprotokoll sind Tabellen: ein Klick auf eine Spaltenüberschrift sortiert danach, das Suchfeld sucht in allen Spalten. Die Adresse nennt den Ort und bei Meldern und Signalgebern den Bereich: ein Neuladen bleibt, wo es war, ein Lesezeichen öffnet die Stelle, und Zurück und Vor des Browsers gehen durch, was gezeigt wurde.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/dashboard-dark.png"><img alt="Die Übersicht mit zwei Bereichen" src="../screenshots/de/dashboard.png"></picture>
 
@@ -61,7 +61,7 @@ Die Sirenen hören nach der Alarmdauer von selbst auf, die Lichter nach der Lich
 
 ### <a id="alarm-memory"></a>Der Alarmspeicher
 
-Nach einem Alarm behält die Tafel, was geschehen ist – „Alarmspeicher · Einbruch · Haustür · 21:14“ und wie viele Melder noch ausgelöst haben –, bis Sie **Bestätigen** drücken. Die Leiste oben auf der Seite zählt die Bereiche mit einem Alarm, der nicht bestätigt ist.
+Nach einem Alarm behält die Tafel, was geschehen ist – „Alarmspeicher · Einbruch · Haustür · 21:14“ und wie viele Melder noch ausgelöst haben –, bis Sie **Bestätigen** drücken. Die Leiste an der Seite zählt die Bereiche mit einem Alarm, der nicht bestätigt ist, und führt zu ihnen.
 
 ### <a id="warnings"></a>Hinweise
 

@@ -69,68 +69,21 @@ body,
     min-height: 0;
 }
 
-/* The bar is homematic-manager's: one flat line of the kit's header height with a hairline under
-   it, the tabs as tall as the bar (the kit's Tabs stretch and lie on the hairline), every other
-   item in the middle of it. Nothing wraps: the tabs give way and scroll in their own strip. */
-.alm-header {
+/* the panel at the side: the navigation, then the page */
+.alm-app[data-navigation='sidebar'] {
+    flex-direction: row;
+}
+
+.alm-body {
     display: flex;
-    align-items: center;
-    gap: 8px;
-    box-sizing: border-box;
-    height: var(--hmm-header-height, 36px);
-    padding: 0 10px;
-    background: var(--hmm-header-bg);
-    border-bottom: 1px solid var(--hmm-border);
-    flex: 0 0 auto;
-}
-
-.alm-header h1 {
-    flex: none;
-    font-size: 1.05rem;
-    font-weight: 600;
-    line-height: 1;
-    margin: 0 4px 0 0;
-}
-
-.alm-header .hmm-tabs {
-    flex: 0 1 auto;
+    flex-direction: column;
+    flex: 1 1 auto;
     min-width: 0;
-    overflow-x: auto;
-    /* a scroll bar would take its height from the tabs; they scroll by touch, wheel and keys */
-    scrollbar-width: none;
-}
-
-.alm-header .hmm-tab {
-    flex: none;
-}
-
-.alm-header-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    /* gives way before the bar grows: the version is cut (its tooltip says it), the rest keeps its box */
-    flex: 0 1 auto;
-    min-width: 0;
-    margin-left: auto;
-}
-
-.alm-header-actions > :not(.alm-header-version) {
-    flex: none;
-}
-
-.alm-header-version {
-    flex: 0 1 auto;
-    min-width: 0;
-    max-width: 11rem;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    color: var(--hmm-fg-muted, inherit);
-    font-size: var(--hmm-font-size-small, 0.9em);
+    min-height: 0;
 }
 
 /* the ?-link takes a toolbar button's box in the bar, so it stands in line with the theme switch */
-.alm-header-actions .alm-helplink {
+.hmm-header-actions .alm-helplink {
     width: 24px;
     height: 24px;
     box-sizing: border-box;
@@ -157,32 +110,6 @@ body,
 
 .alm-alarm-badge.alm-alarm-badge-none {
     visibility: hidden;
-}
-
-/* Below the width homematic-manager is made for, the bar is two lines of the same height: the
-   name and the page's items, then the tabs over the whole width. */
-@media (max-width: 64rem) {
-    .alm-header {
-        flex-wrap: wrap;
-        height: auto;
-        row-gap: 0;
-    }
-
-    .alm-header h1,
-    .alm-header-actions {
-        display: flex;
-        align-items: center;
-        height: calc(var(--hmm-header-height, 36px) - 1px);
-    }
-
-    .alm-header .hmm-tabs {
-        order: 3;
-        flex: 0 0 100%;
-        /* the hairline between the two lines, then tabs as tall as the bar's */
-        height: calc(var(--hmm-header-height, 36px) + 1px);
-        box-sizing: border-box;
-        border-top: 1px solid var(--hmm-border);
-    }
 }
 
 .alm-spacer {
@@ -1207,44 +1134,59 @@ button.alm-danger {
     color: var(--hmm-ok);
 }
 
-.alm-grid {
-    border-collapse: collapse;
-    width: 100%;
+/* A list as homematic-manager's table (the kit's DataTable): it fills what the page has left
+   under the section's head, and scrolls in itself. */
+.alm-page.alm-tablepage {
+    display: flex;
+    flex-direction: column;
 }
 
-.alm-grid th,
-.alm-grid td {
-    text-align: left;
-    padding: 5px 8px;
-    border-bottom: 1px solid var(--hmm-border-muted, #8883);
-    vertical-align: middle;
+.alm-tablepage > .alm-section {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
 }
 
-.alm-grid th {
-    font-weight: 600;
-    color: var(--hmm-fg-muted, inherit);
+.alm-tablebox {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 14rem;
+    margin-top: 6px;
+    border: 1px solid var(--hmm-border-muted);
+    border-radius: var(--hmm-radius);
+    overflow: hidden;
+}
+
+.alm-tablebox > .hmm-table {
+    flex: 1 1 0;
+    height: auto;
+}
+
+/* a cell's text is one line, cut where its column ends */
+.alm-cut {
+    display: block;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.alm-grid .alm-center {
-    text-align: center;
+.alm-statecell {
+    display: flex;
+    align-items: center;
+    min-width: 0;
 }
 
 .alm-cell-main {
-    max-width: 18rem;
     font-weight: 600;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .alm-cell-sub {
-    max-width: 18rem;
     color: var(--hmm-fg-muted);
     font-size: var(--hmm-font-size-small, 11px);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
 }
 
 .alm-flags {
@@ -1278,10 +1220,11 @@ button.alm-danger {
 
 .alm-options {
     display: flex;
-    flex-wrap: wrap;
     gap: 4px;
+    min-width: 0;
     min-height: 22px;
     align-items: center;
+    overflow: hidden;
 }
 
 .alm-tag {
@@ -1294,28 +1237,57 @@ button.alm-danger {
 }
 
 .alm-last {
-    display: inline-block;
-    width: 6.5rem;
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
 }
 
 .alm-rowbuttons {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
     white-space: nowrap;
-    text-align: right !important;
 }
 
-.alm-rowbuttons button + button {
-    margin-left: 4px;
+.alm-rowbuttons .hmm-button {
+    height: 24px;
+    min-height: 0;
 }
 
-.alm-rowbuttons button {
-    vertical-align: middle;
+.alm-rowbuttons .alm-square {
+    width: 26px;
+    padding: 0;
 }
 
 .alm-test {
     width: 6.5rem;
-    height: 28px;
+}
+
+/* the log as a table: the mark's colour says what an entry is about */
+.alm-logwhen {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
+.alm-logwhen > .alm-log-mark {
+    flex: none;
+}
+
+.alm-logline-alarm .alm-log-mark {
+    background: var(--alm-alarm);
+}
+
+.alm-logline-arming .alm-log-mark {
+    background: var(--alm-full);
+}
+
+.alm-logline-trouble .alm-log-mark {
+    background: var(--hmm-warn);
+}
+
+.alm-logline-alarm-raised .alm-log-text {
+    font-weight: 650;
 }
 
 /* the areas */
@@ -1641,6 +1613,16 @@ button.alm-danger {
         font-size: 16px;
     }
 
+    /* beside the navigation's rail a panel is 44 px narrower: the ring gives them, so the long word is read whole */
+    .alm-app[data-navigation='sidebar'] .alm-ring {
+        width: 80px;
+        height: 80px;
+    }
+
+    .alm-app[data-navigation='sidebar'] .alm-state-word-long {
+        font-size: 15px;
+    }
+
     .alm-log-row {
         grid-template-columns: 8px 4.6rem minmax(0, 1fr);
     }
@@ -1671,59 +1653,6 @@ button.alm-danger {
         grid-column: 1 / -1;
     }
 
-    /* a table's rows as cards: each cell a line with its column's name before it */
-    .alm-grid-cards thead {
-        display: none;
-    }
-
-    .alm-grid-cards,
-    .alm-grid-cards tbody,
-    .alm-grid-cards tr,
-    .alm-grid-cards td {
-        display: block;
-    }
-
-    .alm-grid-cards tr {
-        margin: 0 0 10px;
-        padding: 8px 10px;
-        border: 1px solid var(--hmm-border-muted);
-        border-radius: 10px;
-    }
-
-    .alm-grid-cards td {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        min-height: 26px;
-        padding: 2px 0;
-        border: 0;
-        text-align: left !important;
-    }
-
-    .alm-grid-cards td[data-label]::before {
-        content: attr(data-label);
-        flex: 0 0 7.5rem;
-        color: var(--hmm-fg-muted);
-        font-size: var(--hmm-font-size-grid, 12px);
-    }
-
-    .alm-grid-cards td:first-child {
-        display: block;
-    }
-
-    .alm-grid-cards td:first-child::before {
-        content: none;
-    }
-
-    .alm-grid-cards .alm-rowbuttons {
-        justify-content: flex-end;
-        padding-top: 6px;
-    }
-
-    .alm-cell-main,
-    .alm-cell-sub {
-        max-width: 100%;
-    }
 }
 
 /* ------------------------------------------------------------------ less motion */

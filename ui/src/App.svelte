@@ -4,7 +4,7 @@
     // the number of the last and the addon answers when something happened - a state shows on
     // the page as it changes, without the page asking every second.
     import {onMount} from 'svelte';
-    import {Notices, Tabs, ThemeSwitch} from 'occulite-ui';
+    import {Header, Notices, Sidebar, ThemeSwitch, type NavAction, type NavItem} from 'occulite-ui';
     import {i18n, t} from 'occulite-ui/i18n';
     import {NoticesStore} from 'occulite-ui/notices';
     import {cycleTheme, theme} from 'occulite-ui/theme';
@@ -17,6 +17,9 @@
     import OutputsTab from './OutputsTab.svelte';
     import SensorsTab from './SensorsTab.svelte';
     import {ApiError, del, get, message, post, put} from './api.js';
+    import {docUrl} from './help.js';
+    import {iconData} from './icons.js';
+    import {NAV_FOLDED_KEY, NAV_STORAGE_KEY, navigationOf, store, stored} from './nav.js';
     import {blockersOf, errorText, levelLabel, openAlarms, reasonLabel, type AreaConfig, type Blocker, type Device, type Overview, type Problem, type SaveResult} from './model.js';
     import {parseRoute, routeHash, sameRoute, START, type Route} from './route.js';
 
@@ -198,43 +201,56 @@
         inPlace = false;
     });
 
-    // where the tabs scroll in their strip (a narrow window), the open one is brought into it
-    $effect(() => {
-        document.getElementById(`tab-${tab}`)?.scrollIntoView({block: 'nearest', inline: 'nearest'});
-    });
-
-    const tabs = $derived([
-        {id: 'dashboard', label: t('Overview')},
-        {id: 'areas', label: t('Areas')},
-        {id: 'sensors', label: t('Sensors')},
-        {id: 'outputs', label: t('Outputs')},
-        {id: 'log', label: t('Alarm log')},
+    // The navigation: the same places and the same group for the panel at the side and for the
+    // bar on top (nav.ts chooses). A place's address is its route, so a place opens in a new tab.
+    const navigation = navigationOf(location.search, stored(NAV_STORAGE_KEY));
+    let folded = $state(stored(NAV_FOLDED_KEY) === '1');
+    const places = $derived<NavItem[]>([
+        {id: 'dashboard', label: t('Overview'), icon: iconData('full'), href: routeHash({tab: 'dashboard', item: ''})},
+        {id: 'areas', label: t('Areas'), icon: iconData('area'), href: routeHash({tab: 'areas', item: ''})},
+        {id: 'sensors', label: t('Sensors'), icon: iconData('sensor'), href: routeHash({tab: 'sensors', item: ''})},
+        {id: 'outputs', label: t('Outputs'), icon: iconData('siren'), href: routeHash({tab: 'outputs', item: ''})},
+        {id: 'log', label: t('Alarm log'), icon: iconData('log'), href: routeHash({tab: 'log', item: ''})},
     ]);
     const alarms = $derived(openAlarms(overview));
     const version = $derived(overview?.version ?? '');
+    // the panel's foot: the alarms that are not acknowledged first (the entry comes and goes, the
+    // others keep their place), the guide, the version
+    const group = $derived<NavAction[]>([
+        ...(alarms > 0 ? [{id: 'alarms', label: t('{n} alarms', {n: alarms}, alarms), title: t('Alarms that are not acknowledged'), icon: iconData('alarm'), badge: alarms, tone: 'danger' as const, onclick: () => go('dashboard')}] : []),
+        {id: 'help', label: t('Guide'), title: t('Open the guide'), icon: iconData('help'), href: docUrl(i18n.language, 'overview'), target: '_blank'},
+        ...(version ? [{id: 'version', label: t('Version {v}', {v: version})}] : []),
+    ]);
 </script>
 
-<div class="alm-app" lang={i18n.language}>
-    <!-- the bar is homematic-manager's: one flat line of the kit's header height, the tabs as tall as the bar,
-         everything else in the middle of it; the page's own items stand at the right -->
-    <header class="alm-header" data-testid="header">
-        <h1>Alarm</h1>
-        <Tabs {tabs} bind:active={() => tab, go} label="Alarm" testId="tabs" />
-        <div class="alm-header-actions" data-testid="header-actions">
-            <button class="alm-alarm-badge" class:alm-alarm-badge-none={alarms === 0} onclick={() => go('dashboard')} disabled={alarms === 0} title={t('Alarms that are not acknowledged')} data-testid="alarm-badge">
-                {t('{n} alarms', {n: alarms}, alarms)}
-            </button>
-            {#if version}<span class="alm-header-version" title={t('Version {v}', {v: version})} data-testid="version">{t('Version {v}', {v: version})}</span>{/if}
-            <HelpLink topic="overview" />
-            {#if !theme.followsShell}
-                <ThemeSwitch theme={theme.choice} onclick={cycleTheme} />
-            {/if}
-        </div>
-    </header>
+<div class="alm-app" data-navigation={navigation} lang={i18n.language}>
+    {#if navigation === 'sidebar'}
+        <!-- the panel at the side: inside the system's shell, whose own bar is on top, the page adds no second one -->
+        <Sidebar title="Alarm" items={places} bind:active={() => tab, go} navLabel="Alarm" actionItems={group} bind:folded onfoldchange={(f) => store(NAV_FOLDED_KEY, f ? '1' : '0')} testId="sidebar">
+            {#snippet foot()}
+                {#if !theme.followsShell}<ThemeSwitch theme={theme.choice} onclick={cycleTheme} />{/if}
+            {/snippet}
+        </Sidebar>
+    {:else}
+        <!-- the bar is homematic-manager's (the kit's Header): one flat line, the tabs as tall as the bar, the page's own items at the right -->
+        <Header title="Alarm" items={places} bind:active={() => tab, go} navLabel="Alarm" testId="header">
+            {#snippet actions()}
+                <button class="alm-alarm-badge" class:alm-alarm-badge-none={alarms === 0} onclick={() => go('dashboard')} disabled={alarms === 0} title={t('Alarms that are not acknowledged')} data-testid="alarm-badge">
+                    {t('{n} alarms', {n: alarms}, alarms)}
+                </button>
+                {#if version}<span class="hmm-header-text" title={t('Version {v}', {v: version})} data-testid="version">{t('Version {v}', {v: version})}</span>{/if}
+                <HelpLink topic="overview" />
+                {#if !theme.followsShell}
+                    <ThemeSwitch theme={theme.choice} onclick={cycleTheme} />
+                {/if}
+            {/snippet}
+        </Header>
+    {/if}
+    <div class="alm-body">
     {#if loadError}
         <div class="alm-banner" role="alert" data-testid="load-error">{t('The page could not reach the addon: {error}', {error: loadError})}</div>
     {/if}
-    <main class="alm-page" data-testid="page-{tab}">
+    <main class="alm-page" class:alm-tablepage={tab === 'sensors' || tab === 'outputs' || tab === 'log'} data-loaded={overview ? '' : undefined} data-testid="page-{tab}">
         {#if !overview}
             <p class="alm-muted">{t('Loading…')}</p>
         {:else if tab === 'dashboard'}
@@ -249,6 +265,7 @@
             <LogTab {overview} {now} bind:area={() => route.item, (k) => (item = k)} />
         {/if}
     </main>
+    </div>
     <ConfirmDialog
         open={anyway !== null}
         title={t('Arm anyway?')}
