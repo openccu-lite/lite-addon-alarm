@@ -72,11 +72,15 @@ func walk(t testing.TB, history []byte, after func(s *seen) []string) {
 	for _, b := range history[1:] {
 		m := all[int(b)%len(all)]
 		s := &seen{act: m.name, area: w.Areas[0], before: w.View(haus), onBefore: w.Out.Signals(), w: w}
-		if log := w.Log(haus); len(log) > 0 {
-			s.seq = log[len(log)-1].Seq
+		// (only a control device's step needs these two: reading the log at every step of every
+		// walk takes most of the walks' time)
+		if byControl(m.name) {
+			if log := w.Log(haus); len(log) > 0 {
+				s.seq = log[len(log)-1].Seq
+			}
 		}
 		s.blocked = s.before.Blockers
-		if strings.Contains(m.name, "window open") && s.before.Mode == engine.ModeDisarmed {
+		if byControl(m.name) && strings.Contains(m.name, "window open") && s.before.Mode == engine.ModeDisarmed {
 			// the act opens the window, then gives the command: what blocks is asked in between
 			w.Sensor(harness.Window, true)
 			s.blocked = w.View(haus).Blockers

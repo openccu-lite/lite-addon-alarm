@@ -35,7 +35,7 @@ jobs:
       - name: Tests with coverage, held to the floors in scripts/coverage-floor and coverage-floor-engine
         run: scripts/coverage.sh
       - name: Tests with the race detector
-        run: go test -count=1 -race ./...
+        run: go test -count=1 -race -timeout 30m ./...
       - name: Fuzzing, a short run of every target (the long runs are a lane's, see AGENTS.md)
         run: scripts/fuzz.sh 20s
       - uses: actions/setup-node@v5
