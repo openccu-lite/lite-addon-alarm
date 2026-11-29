@@ -119,6 +119,30 @@ An area never arms over an open sensor without naming it in the log.
   loud activation of the same kind makes a silent alarm loud.
 - **A sensor that stays active** does not raise its alarm twice: only becoming active counts.
 
+## The pre-alarm
+
+- **Only at full protection:** while an area is armed at full protection (and during its entry
+  delay), its `outdoor` sensors are watched; at perimeter and disarmed they do nothing. They count
+  from a minute after the arming, or after the exit delay at full protection when that is longer:
+  whoever arms leaves past them. A detector that is active at that moment counts once it was
+  inactive.
+- **An activation** - a detector that becomes active, a webhook that is called - starts a pre-alarm
+  unless one runs or its pause does: the outputs marked `prealarm` go on for `prealarm.duration`
+  (never longer than the light duration). A light and a siren's light signal show; a switch and a
+  player are on; **a siren never sounds for it.** Further activations do not lengthen it. After it,
+  `prealarm.cooldown` during which no new one starts.
+- **A webhook** has no state of its own: a call holds it active for a minute; calls within that
+  minute hold it longer and are no new activation.
+- **Escalation**, with `prealarm.escalate`: a second, different outdoor sensor that becomes active
+  within `prealarm.window` of another, or one sensor active without a break for
+  `prealarm.sustain`, raises an ordinary burglar alarm (`intrusion`) with the sensor's name; what was
+  counted for it is not counted again. Without `prealarm.escalate` an outdoor sensor never raises an
+  alarm, and its device's tamper contact and reachability are warnings only.
+- **What ends it:** its time; disarming; "silence siren", which stops its outputs. An alarm takes the
+  outputs over with its own times; when the pre-alarm's time ends during an alarm, nothing of the
+  alarm stops.
+- A restart resumes a running pre-alarm for the time that is left, as an alarm is resumed.
+
 ## Time
 
 - Every command that switches an output on carries a time limit: the device is off by itself when
@@ -173,3 +197,6 @@ The alarm log is written first, then the state, then the outputs are told.
 | `output_test` | a person tested an output from the page: on for five seconds, only while the area is disarmed and no alarm is running |
 | `resumed`, `state_lost` | a start; a start without a readable state |
 | `config_changed` | the area's file changed |
+| `prealarm` | a pre-alarm started, with the outdoor sensor |
+| `prealarm_over` | the pre-alarm's time is over |
+| `prealarm_escalated` | the outdoor sensors became a burglar alarm, with the sensor and why: a second outdoor sensor within the window, or one active for the time given |

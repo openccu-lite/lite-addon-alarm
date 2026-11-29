@@ -37,6 +37,8 @@ type OutputChoice struct {
 	Lights []string `json:"lights,omitempty"`
 	// Level says the channel is a dimmer.
 	Level bool `json:"level,omitempty"`
+	// Sounds is how many entries a player's list of sound files has.
+	Sounds int `json:"sounds,omitempty"`
 }
 
 // ControlChoice is a control device a channel can be: the datapoint that reports the press,
@@ -100,6 +102,8 @@ func outputChoice(ch device.Channel) *OutputChoice {
 			c.Reason = ReasonNoOnTime
 		}
 		return c
+	case device.ShapePlayer:
+		return &OutputChoice{Types: []string{string(model.OutputPlayer)}, Sounds: len(ch[device.ParamSoundfile].Values)}
 	case device.ShapeNone:
 	}
 	return nil

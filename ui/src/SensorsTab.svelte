@@ -13,13 +13,19 @@
     import {
         activeText,
         ago,
+        allowEntryOk,
         alwaysKind,
         channelOf,
         clock,
         cloneArea,
         defaultLevels,
         fitSensor,
+        hookUrl,
+        isWebhook,
+        levelless,
+        newToken,
         parseActive,
+        parseAllow,
         pickArea,
         problemAt,
         SENSOR_KINDS,
@@ -36,6 +42,7 @@
         type Overview,
         type SaveResult,
         type SensorConfig,
+        webhookSensor,
     } from './model.js';
 
     let {
@@ -68,6 +75,16 @@
     let manual = $state('');
     let result = $state<SaveResult | null>(null);
     let saving = $state(false);
+    // a webhook sensor: its list of addresses as the field has it, whether its id is still to be
+    // made of its name, and whether its address was just copied or its token renewed
+    let allowText = $state('');
+    let fresh = $state(false);
+    let copied = $state(false);
+    let renewed = $state(false);
+    const hook = $derived(!!form && isWebhook(form.datapoint));
+    const url = $derived(form ? hookUrl(location.origin, overview.hook_path, form.token) : '');
+    const badAllow = $derived(parseAllow(allowText).filter((e) => !allowEntryOk(e)));
+    const tooMany = $derived(parseAllow(allowText).length > 16);
 
     function add() {
         picking = true;
@@ -93,15 +110,44 @@
         picking = false;
     }
     function edit(s: SensorConfig) {
-        form = {...s, levels: [...s.levels], active: [...s.active]};
+        form = {...s, levels: [...s.levels], active: [...s.active], allow: [...(s.allow ?? [])]};
         active = activeText(s.active);
+        allowText = (s.allow ?? []).join('\n');
         editing = s.datapoint;
         proposals = null;
         result = null;
+        fresh = false;
+        copied = renewed = false;
+    }
+    function addCamera() {
+        if (!shown) return;
+        form = webhookSensor('', [], newToken());
+        allowText = '';
+        active = '';
+        editing = '';
+        proposals = null;
+        result = null;
+        fresh = true;
+        copied = renewed = false;
+    }
+    function renew() {
+        if (!form) return;
+        form = {...form, token: newToken()};
+        renewed = true;
+        copied = false;
+    }
+    async function copy() {
+        try {
+            await navigator.clipboard.writeText(url);
+            copied = true;
+        } catch {
+            // (no clipboard without a secure context: the address stays selected for a manual copy)
+            (document.getElementById('sensor-url') as HTMLInputElement | null)?.select();
+        }
     }
     function setKind(kind: string) {
         if (!form) return;
-        form = fitSensor({...form, kind, levels: alwaysKind(kind) ? [] : form.levels.length ? form.levels : defaultLevels(kind)});
+        form = fitSensor({...form, kind, levels: levelless(kind) ? [] : form.levels.length ? form.levels : defaultLevels(kind)});
     }
     function setProposal(datapoint: string) {
         const p = proposals?.sensors.find((x) => x.datapoint === datapoint);
@@ -115,18 +161,28 @@
         form = {...form, levels};
     }
     const always = $derived(!!form && (form.always || alwaysKind(form.kind)));
+    const noLevels = $derived(!!form && (always || levelless(form.kind)));
 
     async function submit() {
         if (!form || !shown) return;
+        if (hook && (badAllow.length > 0 || tooMany || !form.name.trim())) return;
         const cfg = cloneArea(shown.config);
-        const sensor = fitSensor({...form, name: form.name.trim(), active: parseActive(active)});
+        let sensor = fitSensor({...form, name: form.name.trim(), active: parseActive(active)});
+        if (hook) {
+            sensor = {...sensor, allow: parseAllow(allowText)};
+            // a new camera's id is made of its name, once
+            if (fresh) sensor.datapoint = webhookSensor(sensor.name, overview.areas.flatMap((a) => a.config.sensors.map((x) => x.datapoint)), sensor.token ?? '').datapoint;
+        }
         const i = cfg.sensors.findIndex((s) => s.datapoint === editing);
         if (i >= 0) cfg.sensors[i] = sensor;
         else cfg.sensors.push(sensor);
         saving = true;
         result = await onsave(cfg, false);
         saving = false;
-        if (!result.error) form = null;
+        if (!result.error) {
+            form = null;
+            fresh = false;
+        }
     }
 
     let removing = $state<SensorConfig | null>(null);
@@ -170,6 +226,7 @@
         <HelpLink topic="sensors" />
         <span class="alm-spacer"></span>
         {#if admin && shown}
+            <button class="hmm-button alm-iconbutton" onclick={addCamera} data-testid="sensor-add-camera"><Icon name="plus" />{t('Add a camera (webhook)')}</button>
             <button class="hmm-button alm-primary alm-iconbutton" onclick={add} data-testid="sensor-add"><Icon name="plus" />{t('Add a sensor')}</button>
         {/if}
     </div>
@@ -235,10 +292,30 @@
     {/snippet}
 </Dialog>
 
-<Dialog open={form !== null} title={editing ? t('Edit the sensor') : t('Add a sensor')} width="min(36rem, calc(100vw - 24px))" minWidth={280} movable={false} onclose={() => (form = null)} testId="sensor-dialog">
+<Dialog open={form !== null} title={hook ? (editing ? t('Edit the camera') : t('Add a camera (webhook)')) : editing ? t('Edit the sensor') : t('Add a sensor')} width="min(36rem, calc(100vw - 24px))" minWidth={280} movable={false} onclose={() => (form = null)} testId="sensor-dialog">
     {#if form}
         <form class="alm-form" onsubmit={(e) => { e.preventDefault(); submit(); }} novalidate>
             {#if result?.error}<p class="alm-error alm-span" role="alert" data-testid="sensor-error">{problemAt(result, form.datapoint) || result.error}</p>{/if}
+            {#if hook}
+                <label for="sensor-name">{t('Name')}</label>
+                <div class="alm-field"><input id="sensor-name" class="hmm-input" type="text" maxlength="80" bind:value={form.name} placeholder={t('Camera driveway')} data-testid="sensor-name" /><span class="alm-fielderror" data-testid="sensor-name-error">{form.name.trim() ? '' : t('A name is needed.')}</span></div>
+                <p class="alm-notice alm-span" data-testid="hook-notice">{t('The address is reachable from the network without the system\'s login: the token in it is the key. Whoever knows it can report motion at this sensor - a pre-alarm while the area is armed at full protection, nothing else.')} <HelpLink topic="webhooks" /></p>
+                <label for="sensor-url">{t('Address for the camera')}</label>
+                <div class="alm-field">
+                    <span class="alm-copyfield">
+                        <input id="sensor-url" class="hmm-input alm-code" type="text" readonly value={url} data-testid="sensor-url" />
+                        <button type="button" class="hmm-button" onclick={copy} data-testid="sensor-copy">{t('Copy')}</button>
+                    </span>
+                    <span class="alm-hint" data-testid="sensor-copied">{copied ? t('Copied.') : renewed ? t('A new token: the camera needs the new address once this is saved.') : t('Any call - GET, POST or PUT, with any content - means "motion now".')}</span>
+                    <button type="button" class="hmm-button alm-iconbutton alm-start" onclick={renew} data-testid="sensor-renew"><Icon name="refresh" />{t('New token')}</button>
+                </div>
+                <label for="sensor-allow">{t('Only from these addresses')}</label>
+                <div class="alm-field">
+                    <textarea id="sensor-allow" class="hmm-input" rows="3" bind:value={allowText} placeholder="192.168.1.20&#10;192.168.30.0/24" data-testid="sensor-allow"></textarea>
+                    <span class="alm-fielderror" data-testid="sensor-allow-error">{badAllow.length ? t('Not an address or a range: {list}', {list: badAllow.join(', ')}) : tooMany ? t('At most {n} entries.', {n: 16}) : ''}</span>
+                    <span class="alm-hint">{t('Empty: from any address. Otherwise a call from another address is refused and logged. Addresses or ranges (192.168.30.0/24), one per line.')}</span>
+                </div>
+            {:else}
             <span class="alm-label">{t('Datapoint')}</span>
             <div class="alm-field">
                 {#if proposals && proposals.sensors.length > 1}
@@ -250,6 +327,8 @@
             </div>
             <label for="sensor-name">{t('Name')}</label>
             <div class="alm-field"><input id="sensor-name" class="hmm-input" type="text" maxlength="80" bind:value={form.name} data-testid="sensor-name" /><span class="alm-hint">{t('What the dashboard and the log call the sensor.')}</span></div>
+            {/if}
+            {#if !hook}
             <label for="sensor-kind">{t('Kind')} <HelpLink topic="sensor-kinds" /></label>
             <div class="alm-field">
                 <select id="sensor-kind" class="hmm-select" value={form.kind} onchange={(e) => setKind(e.currentTarget.value)} data-testid="sensor-kind">
@@ -258,17 +337,18 @@
             </div>
             <span class="alm-label">{t('Watched at')}</span>
             <div class="alm-field alm-checks">
-                <label class="alm-check"><input type="checkbox" checked={form.levels.includes('perimeter')} disabled={always} onchange={(e) => toggleLevel('perimeter', e.currentTarget.checked)} data-testid="sensor-perimeter" /><span>{t('Perimeter')}</span></label>
-                <label class="alm-check"><input type="checkbox" checked={form.levels.includes('full')} disabled={always} onchange={(e) => toggleLevel('full', e.currentTarget.checked)} data-testid="sensor-full" /><span>{t('Full protection')}</span></label>
-                <span class="alm-hint">{always ? t('Always active: watched whether the area is armed or not.') : ''}</span>
+                <label class="alm-check"><input type="checkbox" checked={form.levels.includes('perimeter')} disabled={noLevels} onchange={(e) => toggleLevel('perimeter', e.currentTarget.checked)} data-testid="sensor-perimeter" /><span>{t('Perimeter')}</span></label>
+                <label class="alm-check"><input type="checkbox" checked={form.levels.includes('full')} disabled={noLevels} onchange={(e) => toggleLevel('full', e.currentTarget.checked)} data-testid="sensor-full" /><span>{t('Full protection')}</span></label>
+                <span class="alm-hint">{always ? t('Always active: watched whether the area is armed or not.') : form.kind === 'outdoor' ? t('Counted while the area is armed at full protection: a pre-alarm, never an alarm of its own.') : ''}</span>
             </div>
             <h3 class="alm-span">{t('Options')} <HelpLink topic="sensor-switches" /></h3>
-            <label class="alm-check alm-span"><input type="checkbox" checked={form.entry_delay} disabled={always || form.kind === 'tamper'} onchange={(e) => form && (form = fitSensor({...form, entry_delay: e.currentTarget.checked}))} data-testid="sensor-entry" /><span>{t('With the entry delay: an activation starts the delay instead of the alarm')}</span></label>
-            <label class="alm-check alm-span"><input type="checkbox" checked={form.always} disabled={alwaysKind(form.kind)} onchange={(e) => form && (form = fitSensor({...form, always: e.currentTarget.checked, levels: e.currentTarget.checked ? [] : defaultLevels(form.kind)}))} data-testid="sensor-always" /><span>{t('Always active: watched while the area is disarmed too')}</span></label>
-            <label class="alm-check alm-span"><input type="checkbox" checked={form.may_be_open} disabled={always || form.kind === 'tamper'} onchange={(e) => form && (form = fitSensor({...form, may_be_open: e.currentTarget.checked}))} data-testid="sensor-open" /><span>{t('May be open when arming: watched from the moment it closes')}</span></label>
+            <label class="alm-check alm-span"><input type="checkbox" checked={form.entry_delay} disabled={noLevels || form.kind === 'tamper'} onchange={(e) => form && (form = fitSensor({...form, entry_delay: e.currentTarget.checked}))} data-testid="sensor-entry" /><span>{t('With the entry delay: an activation starts the delay instead of the alarm')}</span></label>
+            <label class="alm-check alm-span"><input type="checkbox" checked={form.always} disabled={levelless(form.kind)} onchange={(e) => form && (form = fitSensor({...form, always: e.currentTarget.checked, levels: e.currentTarget.checked ? [] : defaultLevels(form.kind)}))} data-testid="sensor-always" /><span>{t('Always active: watched while the area is disarmed too')}</span></label>
+            <label class="alm-check alm-span"><input type="checkbox" checked={form.may_be_open} disabled={noLevels || form.kind === 'tamper'} onchange={(e) => form && (form = fitSensor({...form, may_be_open: e.currentTarget.checked}))} data-testid="sensor-open" /><span>{t('May be open when arming: watched from the moment it closes')}</span></label>
             <label class="alm-check alm-span"><input type="checkbox" checked={form.silent} disabled={form.kind !== 'panic'} onchange={(e) => form && (form = fitSensor({...form, silent: e.currentTarget.checked}))} data-testid="sensor-silent" /><span>{t('Silent: the alarm of this panic sensor makes no sound')}</span></label>
             <label for="sensor-active">{t('Active values')}</label>
             <div class="alm-field"><input id="sensor-active" class="hmm-input" type="text" bind:value={active} data-testid="sensor-active" /><span class="alm-hint">{t('The values that count as active, separated by commas. Empty: true, and every number but 0.')}</span></div>
+            {/if}
         </form>
     {/if}
     {#snippet buttons()}

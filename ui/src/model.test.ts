@@ -150,7 +150,7 @@ describe('the alarm', () => {
 
 describe('sensors', () => {
     it('have a kind and a state in words', () => {
-        expect([...m.SENSOR_KINDS, 'x'].map((k) => m.sensorKindLabel(k, t))).toEqual(['Door', 'Window', 'Motion', 'Tamper', 'Hazard (smoke, water)', 'Panic', 'x']);
+        expect([...m.SENSOR_KINDS, 'x'].map((k) => m.sensorKindLabel(k, t))).toEqual(['Door', 'Window', 'Motion', 'Tamper', 'Hazard (smoke, water)', 'Panic', 'Outdoor (pre-alarm)', 'x']);
         const state = (over: Partial<SensorView>) => m.sensorState(sensor(over), t);
         expect(state({})).toEqual({text: 'closed', look: 'quiet'});
         expect(state({active: true})).toEqual({text: 'open', look: 'active'});
@@ -283,7 +283,7 @@ describe('control devices', () => {
 
 describe('outputs', () => {
     it('have a type and a state in words', () => {
-        expect([...m.OUTPUT_TYPES, 'x'].map((k) => m.outputTypeLabel(k, t))).toEqual(['Siren', 'Light', 'Switch', 'x']);
+        expect([...m.OUTPUT_TYPES, 'x'].map((k) => m.outputTypeLabel(k, t))).toEqual(['Siren', 'Light', 'Switch', 'MP3 player', 'x']);
         const state = (over: Partial<OutputView>) => m.outputState(output(over), t);
         expect(state({})).toEqual({text: 'off', look: 'quiet'});
         expect(state({acoustic: true, optical: true})).toEqual({text: 'sound and light', look: 'active'});
@@ -301,7 +301,7 @@ describe('outputs', () => {
         expect(m.canTest(area({silenced: true}))).toBe(false);
     });
     it('are set up by their type', () => {
-        expect(m.newOutput('HmIP-RF/B:3', 'Sirene', {types: ['siren']})).toEqual({channel: 'HmIP-RF/B:3', name: 'Sirene', type: 'siren', on: ['intrusion', 'tamper', 'panic', 'hazard'], not_when_silent: false, confirm: false, values: {}});
+        expect(m.newOutput('HmIP-RF/B:3', 'Sirene', {types: ['siren']})).toEqual({channel: 'HmIP-RF/B:3', name: 'Sirene', type: 'siren', on: ['intrusion', 'tamper', 'panic', 'hazard'], not_when_silent: false, confirm: false, prealarm: false, values: {}});
         expect(m.newOutput('x', '', {types: ['light', 'switch']}).type).toBe('light');
         expect(m.newOutput('x', '', {types: []}).type).toBe('switch');
         const all = {...m.newOutput('x', '', {types: ['siren']}), confirm: true, not_when_silent: true, values: {ACOUSTIC_ALARM_SELECTION: 'A', OPTICAL_ALARM_SELECTION: 'B', LEVEL: 0.5}};
@@ -419,7 +419,8 @@ describe('the log', () => {
         expect(text('refused', {detail: 'test: only while disarmed and no alarm is running', sensors: ['Sirene']})).toBe('Test refused - only while disarmed and no alarm is running: Sirene');
         // the rules for the addon that sends messages: one datapoint of the area's device each
         const rules = m.notifyRules(t);
-        expect(rules.map((r) => r.id)).toEqual(['alarm', 'alarm-plain', 'panic', 'full', 'perimeter', 'disarmed', 'not-ready']);
+        expect(rules.map((r) => r.id)).toEqual(['alarm', 'alarm-plain', 'panic', 'full', 'perimeter', 'disarmed', 'not-ready', 'prealarm']);
+        expect(rules.at(-1)).toMatchObject({datapoint: 'PREALARM', condition: 'is true', resolved: true});
         expect(rules[0]).toMatchObject({datapoint: 'ALARM_SENSOR', priority: 'high', resolved: true});
         expect(rules.find((r) => r.id === 'full')).toMatchObject({datapoint: 'STATE', condition: 'is equal to 3', resolved: false});
         expect(m.areaDevice('haus')).toBe('area-haus:1');
@@ -427,8 +428,8 @@ describe('the log', () => {
         expect(m.sensorOptions({datapoint: 'a/b:1/C', name: '', kind: 'door', levels: [], entry_delay: true, always: true, may_be_open: true, silent: true, active: []}, t)).toEqual(['entry delay', 'always active', 'may be open', 'silent']);
         expect(m.sensorOptions({datapoint: 'a/b:1/C', name: '', kind: 'door', levels: [], entry_delay: false, always: false, may_be_open: false, silent: false, active: []}, t)).toEqual([]);
         expect(m.sensorOptions(undefined, t)).toEqual([]);
-        expect(m.outputOptions({channel: 'a/b:1', name: '', type: 'siren', on: [], not_when_silent: true, confirm: true, values: {}}, t)).toEqual(['confirmation tones', 'not at a silent alarm']);
-        expect(m.outputOptions({channel: 'a/b:1', name: '', type: 'siren', on: [], not_when_silent: false, confirm: false, values: {}}, t)).toEqual([]);
+        expect(m.outputOptions({channel: 'a/b:1', name: '', type: 'siren', on: [], not_when_silent: true, confirm: true, prealarm: true, values: {}}, t)).toEqual(['at a pre-alarm', 'confirmation tones', 'not at a silent alarm']);
+        expect(m.outputOptions({channel: 'a/b:1', name: '', type: 'siren', on: [], not_when_silent: false, confirm: false, prealarm: false, values: {}}, t)).toEqual([]);
         expect(m.outputOptions(undefined, t)).toEqual([]);
         // a datapoint typed by hand: a key is a panic key, the rest a window at both levels
         expect(m.sensorByHand('BidCos-RF/BidCoS-RF:1/PRESS_SHORT')).toMatchObject({kind: 'panic', levels: [], always: false});
@@ -510,5 +511,83 @@ describe('refusals', () => {
         expect(m.problemAt(result, 'HmIP-RF/C:1')).toBe('');
         expect(m.problemAt({error: 'x'}, 'HmIP-RF/C:1')).toBe('');
         expect(m.problemAt(null, 'HmIP-RF/C:1')).toBe('');
+    });
+});
+
+describe('the pre-alarm', () => {
+    it('says its log events in words', () => {
+        const text = (event: string, over: Partial<LogEntry> = {}) => m.logText({area: 'haus', area_name: 'Haus', seq: 1, time: '2026-11-29T20:00:00Z', event, status: 'ARMED_FULL', sensors: ['Kamera Einfahrt'], ...over}, t);
+        expect(text('prealarm')).toBe('Pre-alarm: Kamera Einfahrt');
+        expect(text('prealarm_over')).toBe('The pre-alarm is over');
+        expect(text('prealarm_escalated', {detail: 'a second outdoor sensor within 2min'})).toBe('The pre-alarm becomes an alarm: Kamera Einfahrt (a second outdoor sensor within 2min)');
+        expect(text('prealarm_escalated', {detail: 'active for 3min'})).toBe('The pre-alarm becomes an alarm: Kamera Einfahrt (active for 3min)');
+        expect(text('prealarm_escalated', {detail: 'something new'})).toBe('The pre-alarm becomes an alarm: Kamera Einfahrt (something new)');
+        expect(text('prealarm_escalated', {detail: undefined})).toBe('The pre-alarm becomes an alarm: Kamera Einfahrt ()');
+        expect(['prealarm', 'prealarm_over', 'prealarm_escalated'].map(m.logCategory)).toEqual(['alarm', 'alarm', 'alarm']);
+    });
+    it('has its settings checked', () => {
+        const check = (pre: Partial<AreaConfig['prealarm']>, over: Partial<AreaConfig> = {}) => m.checkArea({...m.newArea(), name: 'Haus', ...over, prealarm: {...m.newPrealarm(), ...pre}}, [], t);
+        expect(check({})).toEqual({});
+        expect(m.newArea().prealarm).toEqual({duration: 300, cooldown: 300, escalate: false, window: 120, sustain: 180});
+        expect(Object.keys(check({duration: 9, cooldown: 3601, window: 601, sustain: 29}))).toEqual(['pre_duration', 'pre_cooldown', 'pre_window', 'pre_sustain']);
+        expect(check({sustain: 0})).toEqual({});
+        expect(check({sustain: 1801}).pre_sustain).toBe('0 (never), or a whole number from 30 to 1800.');
+        // a switch or a player sounds at most for the alarm duration, at a pre-alarm too
+        const player = {...m.newOutput('HmIP-RF/P:2', '', {types: ['player']}), prealarm: true};
+        expect(check({duration: 300}, {alarm_duration: 180, outputs: [player]}).pre_duration).toBe('Not longer than the alarm duration while a switch or an MP3 player is on at a pre-alarm.');
+        expect(check({duration: 180}, {alarm_duration: 180, outputs: [player]})).toEqual({});
+        expect(check({duration: 300}, {alarm_duration: 180, outputs: [{...player, prealarm: false}]})).toEqual({});
+    });
+});
+
+describe('outdoor and webhook sensors', () => {
+    const base = {name: '', levels: ['full'], entry_delay: true, always: true, may_be_open: true, silent: true, active: [1]};
+    it('have no levels and no switches outdoors', () => {
+        expect(m.levelless('outdoor')).toBe(true);
+        expect(m.levelless('door')).toBe(false);
+        expect(m.defaultLevels('outdoor')).toEqual([]);
+        expect(m.fitSensor({...base, datapoint: 'HmIP-RF/G:1/MOTION', kind: 'outdoor'})).toMatchObject({levels: [], entry_delay: false, always: false, may_be_open: false, silent: false, active: [1]});
+        expect(m.sensorState(sensor({kind: 'outdoor', active: true}), t)).toEqual({text: 'motion', look: 'active'});
+        // a device's sensor has no token
+        expect(m.fitSensor({...base, datapoint: 'HmIP-RF/G:1/MOTION', kind: 'door', token: 'x', allow: ['1.2.3.4']})).not.toHaveProperty('token');
+    });
+    it('are cameras with a token', () => {
+        expect(m.isWebhook('Webhook/kamera:1/MOTION')).toBe(true);
+        expect(m.isWebhook('HmIP-RF/A:1/STATE')).toBe(false);
+        const token = m.newToken();
+        expect(token).toMatch(/^[A-Za-z0-9_-]{40}$/);
+        expect(m.newToken((a) => a.fill(255))).toBe('_'.repeat(40));
+        expect(m.webhookId('Kamera Einfahrt', [])).toBe('kamera-einfahrt');
+        expect(m.webhookId('Garten Süd/Ost', [])).toBe('garten-sued-ost');
+        expect(m.webhookId('Größe ÄÖ', [])).toBe('groesse-aeoe');
+        expect(m.webhookId('', [])).toBe('kamera');
+        expect(m.webhookId('Kamera', ['kamera', 'kamera-2'])).toBe('kamera-3');
+        const s = m.webhookSensor('Kamera', ['Webhook/kamera:1/MOTION', 'HmIP-RF/A:1/STATE'], token);
+        expect(s).toEqual({datapoint: 'Webhook/kamera-2:1/MOTION', name: 'Kamera', kind: 'outdoor', levels: [], entry_delay: false, always: false, may_be_open: false, silent: false, active: [], token, allow: []});
+        // a webhook sensor is always outdoors and has no values
+        expect(m.fitSensor({...s, kind: 'door', active: [1], allow: ['10.0.0.1']})).toMatchObject({kind: 'outdoor', active: [], token, allow: ['10.0.0.1']});
+        expect(m.hookUrl('https://ccu', '/hooks/alarm/', token)).toBe('https://ccu/hooks/alarm/' + token);
+        expect(m.hookUrl('https://ccu', undefined, token)).toBe('');
+        expect(m.hookUrl('https://ccu', '/hooks/alarm/', undefined)).toBe('');
+    });
+    it('read their list of addresses', () => {
+        expect(m.parseAllow(' 192.168.1.20,\n192.168.30.0/24  fd00::/8\n')).toEqual(['192.168.1.20', '192.168.30.0/24', 'fd00::/8']);
+        expect(m.parseAllow('')).toEqual([]);
+        for (const ok of ['192.168.1.20', '10.0.0.0/8', '0.0.0.0/0', '2001:db8::7', 'fd00::/8', '::1']) expect(m.allowEntryOk(ok), ok).toBe(true);
+        for (const bad of ['camera', '192.168.1', '192.168.1.256', '10.0.0.0/33', 'fd00::/129', '']) expect(m.allowEntryOk(bad), bad).toBe(false);
+    });
+});
+
+describe('the MP3 player', () => {
+    it('is an output of its own', () => {
+        expect(m.acousticType('player')).toBe(true);
+        expect(m.acousticType('switch')).toBe(true);
+        expect(m.acousticType('light')).toBe(false);
+        expect(m.newOutput('HmIP-RF/P:2', 'Ansage', {types: ['player'], sounds: 256})).toEqual({channel: 'HmIP-RF/P:2', name: 'Ansage', type: 'player', on: ['intrusion', 'panic'], not_when_silent: false, confirm: false, prealarm: false, values: {}});
+        const all = {...m.newOutput('x', '', {types: ['siren']}), confirm: true, not_when_silent: true, values: {ACOUSTIC_ALARM_SELECTION: 'A', SOUNDFILE: 3, LEVEL: 0.6, DURATION_VALUE: 20}};
+        expect(m.fitOutput({...all, type: 'player'})).toMatchObject({confirm: false, not_when_silent: false, values: {SOUNDFILE: 3, LEVEL: 0.6, DURATION_VALUE: 20}});
+        expect(Object.keys(m.fitOutput({...all, type: 'player'}).values).sort()).toEqual(['DURATION_VALUE', 'LEVEL', 'SOUNDFILE']);
+        expect(Object.keys(m.fitOutput({...all, type: 'light'}).values)).toEqual(['LEVEL']);
+        expect(m.MAX_SOUND).toBe(253);
     });
 });

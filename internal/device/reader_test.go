@@ -156,6 +156,10 @@ func TestReaderStart(t *testing.T) {
 		"device HmIP-RF/000A0000000008 low_battery false",
 		"device HmIP-RF/000A0000000008 tamper false",
 		"device HmIP-RF/000A0000000008 unreachable false",
+		// the outdoor motion detector (the camera's webhook is no device, and is not read)
+		"device HmIP-RF/000A0000000009 low_battery false",
+		"device HmIP-RF/000A0000000009 tamper false",
+		"device HmIP-RF/000A0000000009 unreachable false",
 		"device HmIP-RF/000B0000000001 low_battery false",
 		"device HmIP-RF/000B0000000001 tamper false",
 		"device HmIP-RF/000B0000000001 unreachable true",
@@ -163,6 +167,8 @@ func TestReaderStart(t *testing.T) {
 		"device HmIP-RF/000B0000000004 low_battery false",
 		"device HmIP-RF/000B0000000004 tamper false",
 		"device HmIP-RF/000B0000000004 unreachable false",
+		"device HmIP-RF/000B0000000005 low_battery false",
+		"device HmIP-RF/000B0000000005 unreachable false",
 		// the control devices: the key fob's and the keypad's conditions are read like a sensor's
 		"device HmIP-RF/000E0000000001 low_battery false",
 		"device HmIP-RF/000E0000000001 unreachable false",
@@ -177,6 +183,7 @@ func TestReaderStart(t *testing.T) {
 		"sensor " + harness.SilentKey + " false",
 		"sensor " + harness.TamperLoop + " false",
 		"sensor " + harness.Safe + " {0 CLOSED}",
+		"sensor " + harness.Garden + " false",
 		"interface BidCos-RF up",
 		"interface HmIP-RF up",
 	}

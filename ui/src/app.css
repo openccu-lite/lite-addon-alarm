@@ -1713,3 +1713,18 @@ button.alm-danger {
         transform: none;
     }
 }
+
+/* a webhook sensor's address: the field and its copy button on one line */
+.alm-copyfield {
+    display: flex;
+    gap: 6px;
+    min-width: 0;
+}
+.alm-copyfield input {
+    flex: 1 1 auto;
+    min-width: 0;
+    font-size: 12px;
+}
+.alm-start {
+    align-self: flex-start;
+}

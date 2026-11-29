@@ -80,7 +80,7 @@ func TestRestartDuringAnAlarm(t *testing.T) {
 	want(t, w, "TRIGGERED")
 	// every output is told again, for the time that is left - never for its whole time anew
 	wantCmds := harness.Siren + " signal acoustic+optical for 1min40s; " + harness.Lamp + " signal optical for 58min40s; " +
-		harness.Relay + " signal acoustic for 1min40s; " + harness.Strobe + " signal acoustic+optical for 1min40s"
+		harness.Relay + " signal acoustic for 1min40s; " + harness.Strobe + " signal acoustic+optical for 1min40s; " + harness.Player + " signal acoustic for 1min40s"
 	if got := taken(w); got != wantCmds {
 		t.Fatalf("commands:\n%s\nwant\n%s", got, wantCmds)
 	}
@@ -93,13 +93,13 @@ func TestRestartDuringAnAlarm(t *testing.T) {
 	down(w, 5*time.Minute)
 	want(t, w, "ARMED_PERIMETER")
 	wantCmds = harness.Siren + " signal optical for 53min40s; " + harness.Lamp + " signal optical for 53min40s; " +
-		harness.Relay + " stop; " + harness.Strobe + " signal optical for 53min40s"
+		harness.Relay + " stop; " + harness.Strobe + " signal optical for 53min40s; " + harness.Player + " stop"
 	if got := taken(w); got != wantCmds {
 		t.Fatalf("commands:\n%s\nwant\n%s", got, wantCmds)
 	}
 	// and the lights' time too: everything is told to stop
 	down(w, 2*time.Hour)
-	if got := taken(w); strings.Count(got, "stop") != 4 || strings.Contains(got, "signal") {
+	if got := taken(w); strings.Count(got, "stop") != 5 || strings.Contains(got, "signal") {
 		t.Fatalf("commands: %s", got)
 	}
 	if v := w.View(haus); v.Alarm == nil || v.Status != engine.StatusArmedPerimeter {
@@ -115,7 +115,7 @@ func TestRestartDisarmedStopsEverything(t *testing.T) {
 	w := house(t)
 	taken(w)
 	w.Restart()
-	if got := taken(w); strings.Count(got, "stop") != 4 {
+	if got := taken(w); strings.Count(got, "stop") != 5 {
 		t.Fatalf("commands at the start: %s", got)
 	}
 }

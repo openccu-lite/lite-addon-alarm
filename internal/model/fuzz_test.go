@@ -80,3 +80,28 @@ func FuzzParseRef(f *testing.F) {
 		}
 	})
 }
+
+// An entry of a webhook sensor's address list: what is read is a range in its one written form,
+// it holds the address it was written with, and an address never panics the reader.
+func FuzzParseAllow(f *testing.F) {
+	for _, s := range []string{"192.168.1.20", "192.168.1.0/24", "fd00::/8", "::ffff:1.2.3.4", "::ffff:1.2.3.0/120", "fe80::1%eth0", "10.0.0.1/8", "", "x"} {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		p, err := ParseAllow(s)
+		if err != nil {
+			return
+		}
+		if !p.IsValid() || p != p.Masked() || p.Addr().Is4In6() || p.Addr().Zone() != "" {
+			t.Fatalf("%q read as %v", s, p)
+		}
+		again, err := ParseAllow(p.String())
+		if err != nil || again != p {
+			t.Fatalf("%q read as %v, which reads as %v %v", s, p, again, err)
+		}
+		sn := Sensor{Allow: []string{s}}
+		if !sn.Allows(p.Addr()) {
+			t.Fatalf("%q does not hold its own address %v", s, p.Addr())
+		}
+	})
+}

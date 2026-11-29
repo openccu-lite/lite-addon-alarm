@@ -27,6 +27,8 @@ When a channel is picked as a sensor, its type proposes the datapoint, the kind 
 
 - Doors and windows are proposed for both levels, motion for full protection only; hazard and panic
   sensors are always active.
+- A motion detector outside (HmIP-SMO, HM-Sen-MDIR-O) is proposed as `motion` like any other: choose
+  the kind `outdoor` to make it a sensor of the pre-alarm.
 - The smoke detector's `INTRUSION_ALARM` - the sound it makes as part of a siren group - is not a
   smoke alarm and does not count.
 - Any other datapoint of any channel can be a sensor: write it into the file with the values that
@@ -125,6 +127,7 @@ What follows from each is the state machine's: a tamper alarm while armed, a war
 | `siren` | `ACOUSTIC_ALARM_SELECTION`, `OPTICAL_ALARM_SELECTION`, `DURATION_UNIT` and `DURATION_VALUE` (HmIP-ASIR, and its relatives where their channel has the same four) | tone, light pattern and duration in one command | both disabled, for one second |
 | `light` | `STATE` or `LEVEL`, and `ON_TIME` | `STATE` true or the `LEVEL`, with `ON_TIME` | `STATE` false, `LEVEL` 0 |
 | `switch` | `STATE` or `LEVEL`, and `ON_TIME` | `STATE` true or the `LEVEL`, with `ON_TIME` | `STATE` false, `LEVEL` 0 |
+| `player` | `SOUNDFILE`, `LEVEL`, `REPETITIONS` (with `REPETITIONS_014`), `DURATION_UNIT` and `DURATION_VALUE` (the HmIP-MP3P's `ACOUSTIC_SIGNAL_VIRTUAL_RECEIVER`, channels 2 to 4) | sound file, volume, `REPETITIONS_014` and the duration in seconds in one command | `LEVEL` 0 for one second |
 
 - **A channel without `ON_TIME` is not taken as a light or a switch.** Nothing is switched on that
   does not switch itself off: wired switch actuators without an on-time, blinds, door locks and the
@@ -134,6 +137,12 @@ What follows from each is the state machine's: a tamper alarm while armed, a war
   `BLINKING_ALTERNATELY_REPEATING`. An entry of "no signal" (`DISABLE_ACOUSTIC_SIGNAL`,
   `DISABLE_OPTICAL_SIGNAL`) leaves that half out.
 - `values` of a light or a switch on a dimmer: `LEVEL`, more than 0 and at most 1; without it 1.
+- `values` of a player: `SOUNDFILE`, the number of the file (0 the player's own sound, 1 to 252 the
+  files on its card, 253 a random one), without it 1; `LEVEL`, the volume, more than 0 and at most 1,
+  without it 0.5; `DURATION_VALUE`, its own duration in seconds (1 to 600), used when it is shorter
+  than the time the alarm gives. The sound is repeated `REPETITIONS_014` times at most,
+  `INFINITE_REPETITIONS` is never sent - so a sound ends even where the duration should not end it.
+  The player's light ring (`DIMMER_VIRTUAL_RECEIVER`) takes no `ON_TIME` and is not an output.
 - A stop never carries a duration of 0.
 - Not used: the sirens' own alarm zones and direct links, smoke detectors as sounders, signal lights
   and sound modules as built-in outputs - the last two are driven by programs on the area's state.
@@ -157,8 +166,8 @@ sounding an alarm plays no tone.
 
 ## Time limits
 
-- Every command that switches something on carries a time limit: a siren's duration, a switch's or
-  light's `ON_TIME`. The device switches itself off, whatever happens to the system afterwards.
+- Every command that switches something on carries a time limit: a siren's or a player's duration, a
+  switch's or light's `ON_TIME`. The device switches itself off, whatever happens to the system afterwards.
 - The limit is given in whole seconds and never rounded up; a command that had to wait goes out with
   the time that is left of its limit, not with the time it was given. With less than a second left it
   goes out as a stop.
@@ -193,7 +202,8 @@ When an area is saved, it is held to the devices the system has:
 - a sensor whose channel or datapoint the system does not have, or whose `active` names a value the
   datapoint cannot have;
 - an output whose channel is not there, cannot do what its type asks (a `siren` that is no siren, a
-  `light` or `switch` without `ON_TIME`), or whose `values` it does not have;
+  `light` or `switch` without `ON_TIME`, a `player` that is no MP3 player), or whose `values` it does
+  not have;
 - a siren with `confirm: true` whose list lacks the tones.
 
 A file edited by hand is not saved by the page, so the same is found at the start: such a sensor
@@ -212,4 +222,7 @@ descriptions and held by tests against a simulated one. Still to be heard and se
 - the keypad HmIP-WKP: no keypad was on the bench. That its lock and unlock events arrive like key
   presses, and that channels 1 and 2 belong to its first code, is read from its description alone;
 - whether an HmIP remote control or key fob reports its key presses without anything else in the
-  system using the key (the system's own virtual keys do).
+  system using the key (the system's own virtual keys do);
+- the MP3 player HmIP-MP3P: no player was on the bench yet. What it is sent is built on its
+  description: that `DURATION_VALUE` ends the playing, that the sound is repeated within it, and that
+  `LEVEL` 0 stops what plays, are to be heard on a real one.

@@ -18,12 +18,19 @@ import (
 //     a duration of 1 to 3600; with a tone other than "no acoustic signal" at most 600.
 //   - A switch's or light's write that says on (STATE true, LEVEL above 0) has ON_TIME, more
 //     than 0 and at most 3600; one that says off has nothing else.
+//   - An MP3 player's write has its volume (LEVEL), the unit - seconds - and a duration of 1
+//     to 600; one that plays (a volume above 0) has a sound file and a number of repetitions
+//     that is not "endless"; nothing else.
 func Guard(w Write, ch Channel) error {
 	has := func(id string) bool { _, ok := w.Values[id]; return ok }
-	siren := has(ParamAcoustic) || has(ParamOptical) || has(ParamDurationUnit) || has(ParamDurationValue)
-	sw := has(ParamState) || has(ParamLevel) || has(ParamOnTime)
-	if len(w.Values) == 0 || siren == sw {
+	player := has(ParamSoundfile) || has(ParamRepetitions) || (has(ParamLevel) && (has(ParamDurationUnit) || has(ParamDurationValue)))
+	siren := !player && (has(ParamAcoustic) || has(ParamOptical) || has(ParamDurationUnit) || has(ParamDurationValue))
+	sw := !player && (has(ParamState) || has(ParamLevel) || has(ParamOnTime))
+	if len(w.Values) == 0 || (!player && siren == sw) {
 		return fmt.Errorf("guard: not a write for an output: %v", w.Keys())
+	}
+	if player {
+		return guardPlayer(w, ch)
 	}
 	longest := int(model.MaxLightDuration.Std().Seconds())
 	if siren {
@@ -76,6 +83,51 @@ func Guard(w Write, ch Channel) error {
 		return fmt.Errorf("guard: an on-time of %s s is longer than an alarm may show", short(float64(t)))
 	case !on && has(ParamOnTime):
 		return fmt.Errorf("guard: an on-time with a write that switches off")
+	}
+	return nil
+}
+
+// guardPlayer holds an MP3 player's write to its rules.
+func guardPlayer(w Write, ch Channel) error {
+	for id := range w.Values {
+		switch id {
+		case ParamSoundfile, ParamLevel, ParamRepetitions, ParamDurationUnit, ParamDurationValue:
+		default:
+			return fmt.Errorf("guard: a player's write with %s", id)
+		}
+	}
+	l, lok := w.Values[ParamLevel].(litesource.Double)
+	unit, uok := w.Values[ParamDurationUnit].(int)
+	n, nok := w.Values[ParamDurationValue].(int)
+	seconds, sok := ch[ParamDurationUnit].Index(UnitSeconds)
+	switch {
+	case !lok || l < 0 || l > 1:
+		return fmt.Errorf("guard: a player's write without a volume from 0 to 1")
+	case !uok || !nok || !sok:
+		return fmt.Errorf("guard: a player's write without its unit and duration")
+	case unit != seconds:
+		return fmt.Errorf("guard: a player's duration in another unit than seconds")
+	case n < 1:
+		return fmt.Errorf("guard: a player's write without a duration")
+	case n > int(model.MaxAlarmDuration.Std().Seconds()):
+		return fmt.Errorf("guard: a player's duration of %d s is longer than an alarm may sound", n)
+	}
+	if !(l > 0) {
+		if len(w.Values) != 3 {
+			return fmt.Errorf("guard: a player's stop with more than its volume and duration: %v", w.Keys())
+		}
+		return nil
+	}
+	sound, sfok := w.Values[ParamSoundfile].(int)
+	rep, rok := w.Values[ParamRepetitions].(int)
+	endless, eok := ch[ParamRepetitions].Index(RepetitionsEndless)
+	switch {
+	case !sfok || !rok:
+		return fmt.Errorf("guard: a player that plays without its sound file and repetitions")
+	case (eok && rep == endless) || rep < 0 || rep >= len(ch[ParamRepetitions].Values):
+		return fmt.Errorf("guard: a player's sound played without end")
+	case sound < 0 || sound >= len(ch[ParamSoundfile].Values):
+		return fmt.Errorf("guard: a player's sound file that is none")
 	}
 	return nil
 }

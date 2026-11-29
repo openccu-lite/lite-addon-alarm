@@ -26,9 +26,19 @@ type AreaJSON struct {
 	UnreachableIsAlarm bool          `json:"unreachable_is_alarm"`
 	RPCMayArm          bool          `json:"rpc_may_arm"`
 	ControlsMayBypass  bool          `json:"controls_may_bypass"`
+	Prealarm           PrealarmJSON  `json:"prealarm"`
 	Sensors            []SensorJSON  `json:"sensors"`
 	Outputs            []OutputJSON  `json:"outputs"`
 	Controls           []ControlJSON `json:"controls"`
+}
+
+// PrealarmJSON is an area's pre-alarm settings; its times are seconds.
+type PrealarmJSON struct {
+	Duration int64 `json:"duration"`
+	Cooldown int64 `json:"cooldown"`
+	Escalate bool  `json:"escalate"`
+	Window   int64 `json:"window"`
+	Sustain  int64 `json:"sustain"`
 }
 
 // ControlJSON is a control device of an area's file.
@@ -55,6 +65,10 @@ type SensorJSON struct {
 	MayBeOpen  bool     `json:"may_be_open"`
 	Silent     bool     `json:"silent"`
 	Active     []any    `json:"active"`
+	// Token is a webhook sensor's secret. Only a session that administers is told it.
+	Token string `json:"token,omitempty"`
+	// Allow lists the addresses and ranges a webhook sensor may be called from.
+	Allow []string `json:"allow,omitempty"`
 }
 
 // OutputJSON is an output of an area's file.
@@ -65,6 +79,7 @@ type OutputJSON struct {
 	On            []string       `json:"on"`
 	NotWhenSilent bool           `json:"not_when_silent"`
 	Confirm       bool           `json:"confirm"`
+	Prealarm      bool           `json:"prealarm"`
 	Values        map[string]any `json:"values"`
 }
 
@@ -87,6 +102,8 @@ func areaJSON(a *model.Area) AreaJSON {
 		EntryDelay: seconds(a.EntryDelay), AlarmDuration: seconds(a.AlarmDuration), LightDuration: seconds(a.LightDuration),
 		AlarmsPerArming: a.AlarmsPerArming, Silent: a.Silent, UnreachableIsAlarm: a.UnreachableIsAlarm,
 		RPCMayArm: a.RPCMayArm, ControlsMayBypass: a.ControlsMayBypass,
+		Prealarm: PrealarmJSON{Duration: seconds(a.Prealarm.Duration), Cooldown: seconds(a.Prealarm.Cooldown), Escalate: a.Prealarm.Escalate,
+			Window: seconds(a.Prealarm.Window), Sustain: seconds(a.Prealarm.Sustain)},
 		Sensors: []SensorJSON{}, Outputs: []OutputJSON{}, Controls: []ControlJSON{},
 	}
 	for i := range a.Controls {
@@ -96,7 +113,7 @@ func areaJSON(a *model.Area) AreaJSON {
 	for i := range a.Sensors {
 		s := &a.Sensors[i]
 		j := SensorJSON{Datapoint: s.Datapoint.String(), Name: s.Name, Kind: string(s.Kind), Levels: []string{},
-			EntryDelay: s.EntryDelay, Always: s.Always, MayBeOpen: s.MayBeOpen, Silent: s.Silent, Active: []any{}}
+			EntryDelay: s.EntryDelay, Always: s.Always, MayBeOpen: s.MayBeOpen, Silent: s.Silent, Active: []any{}, Token: s.Token, Allow: append([]string(nil), s.Allow...)}
 		for _, l := range s.Levels {
 			j.Levels = append(j.Levels, string(l))
 		}
@@ -106,7 +123,7 @@ func areaJSON(a *model.Area) AreaJSON {
 	for i := range a.Outputs {
 		o := &a.Outputs[i]
 		j := OutputJSON{Channel: o.Channel, Name: o.Name, Type: string(o.Type), On: []string{},
-			NotWhenSilent: o.NotWhenSilent, Confirm: o.Confirm, Values: map[string]any{}}
+			NotWhenSilent: o.NotWhenSilent, Confirm: o.Confirm, Prealarm: o.Prealarm, Values: map[string]any{}}
 		for _, k := range o.On {
 			j.On = append(j.On, string(k))
 		}
@@ -123,6 +140,12 @@ func areaJSON(a *model.Area) AreaJSON {
 func (j *AreaJSON) toArea(key string) (*model.Area, error) {
 	a := &model.Area{Key: key, Name: j.Name, AlarmsPerArming: j.AlarmsPerArming, Silent: j.Silent,
 		UnreachableIsAlarm: j.UnreachableIsAlarm, RPCMayArm: j.RPCMayArm, ControlsMayBypass: j.ControlsMayBypass}
+	if j.Prealarm == (PrealarmJSON{}) {
+		// a client of before the pre-alarm sends none (a duration of 0 is none anyway): the defaults
+		d := model.NewArea(key, "").Prealarm
+		j.Prealarm = PrealarmJSON{Duration: seconds(d.Duration), Cooldown: seconds(d.Cooldown), Escalate: d.Escalate, Window: seconds(d.Window), Sustain: seconds(d.Sustain)}
+	}
+	a.Prealarm.Escalate = j.Prealarm.Escalate
 	for _, t := range []struct {
 		what string
 		s    int64
@@ -133,6 +156,10 @@ func (j *AreaJSON) toArea(key string) (*model.Area, error) {
 		{"entry_delay", j.EntryDelay, &a.EntryDelay},
 		{"alarm_duration", j.AlarmDuration, &a.AlarmDuration},
 		{"light_duration", j.LightDuration, &a.LightDuration},
+		{"prealarm.duration", j.Prealarm.Duration, &a.Prealarm.Duration},
+		{"prealarm.cooldown", j.Prealarm.Cooldown, &a.Prealarm.Cooldown},
+		{"prealarm.window", j.Prealarm.Window, &a.Prealarm.Window},
+		{"prealarm.sustain", j.Prealarm.Sustain, &a.Prealarm.Sustain},
 	} {
 		d, err := duration(t.what, t.s)
 		if err != nil {
@@ -146,7 +173,7 @@ func (j *AreaJSON) toArea(key string) (*model.Area, error) {
 			return nil, fmt.Errorf("sensor %d: %v", i+1, err)
 		}
 		m := model.Sensor{Datapoint: ref, Name: s.Name, Kind: model.SensorKind(s.Kind), EntryDelay: s.EntryDelay,
-			Always: s.Always, MayBeOpen: s.MayBeOpen, Silent: s.Silent}
+			Always: s.Always, MayBeOpen: s.MayBeOpen, Silent: s.Silent, Token: s.Token, Allow: append([]string(nil), s.Allow...)}
 		for _, l := range s.Levels {
 			m.Levels = append(m.Levels, model.Level(l))
 		}
@@ -154,7 +181,7 @@ func (j *AreaJSON) toArea(key string) (*model.Area, error) {
 		a.Sensors = append(a.Sensors, m)
 	}
 	for _, o := range j.Outputs {
-		m := model.Output{Channel: o.Channel, Name: o.Name, Type: model.OutputType(o.Type), NotWhenSilent: o.NotWhenSilent, Confirm: o.Confirm}
+		m := model.Output{Channel: o.Channel, Name: o.Name, Type: model.OutputType(o.Type), NotWhenSilent: o.NotWhenSilent, Confirm: o.Confirm, Prealarm: o.Prealarm}
 		for _, k := range o.On {
 			m.On = append(m.On, model.AlarmKind(k))
 		}
@@ -242,6 +269,16 @@ type OutputView struct {
 	LowBattery  bool   `json:"low_battery"`
 }
 
+// PrealarmView is the pre-alarm that runs, or ran last since the arming.
+type PrealarmView struct {
+	Running bool       `json:"running"`
+	Sensor  string     `json:"sensor"`
+	At      time.Time  `json:"at"`
+	Until   *time.Time `json:"until,omitempty"`
+	// Quiet is until when no new pre-alarm starts.
+	Quiet *time.Time `json:"quiet,omitempty"`
+}
+
 // ControlView is a control device's live state.
 type ControlView struct {
 	Datapoint   string     `json:"datapoint"`
@@ -272,6 +309,7 @@ type AreaView struct {
 	Silenced       bool                     `json:"silenced"`
 	AlarmUntil     *time.Time               `json:"alarm_until,omitempty"`
 	LightUntil     *time.Time               `json:"light_until,omitempty"`
+	Prealarm       *PrealarmView            `json:"prealarm"`
 	Sensors        []SensorView             `json:"sensors"`
 	Outputs        []OutputView             `json:"outputs"`
 	Controls       []ControlView            `json:"controls"`
@@ -288,7 +326,9 @@ func timeOrNil(t time.Time) *time.Time {
 	return &t
 }
 
-func areaView(v engine.View, cfg *model.Area, name func(channel string) string) AreaView {
+// areaView is an area for a session: secret is whether the session is told the webhooks'
+// tokens (it administers); every other session sees the file without them.
+func areaView(v engine.View, cfg *model.Area, name func(channel string) string, secret bool) AreaView {
 	out := AreaView{
 		Key: v.Key, Name: v.Name, Status: v.Status.String(), Level: string(v.Level),
 		Deadline: timeOrNil(v.Deadline), Delay: v.Delay.Seconds(),
@@ -296,6 +336,14 @@ func areaView(v engine.View, cfg *model.Area, name func(channel string) string) 
 		AlarmUntil: timeOrNil(v.AlarmUntil), LightUntil: timeOrNil(v.LightUntil),
 		Sensors: []SensorView{}, Outputs: []OutputView{}, Controls: []ControlView{}, InterfacesDown: append([]string{}, v.InterfacesDown...),
 		StateLost: v.StateLost, Unsaved: v.Unsaved, Config: areaJSON(cfg),
+	}
+	if !secret {
+		for i := range out.Config.Sensors {
+			out.Config.Sensors[i].Token = ""
+		}
+	}
+	if p := v.Prealarm; p != nil {
+		out.Prealarm = &PrealarmView{Running: p.Running, Sensor: p.Sensor, At: p.At, Until: timeOrNil(p.Until), Quiet: timeOrNil(p.Quiet)}
 	}
 	for _, l := range model.Levels {
 		out.Blockers[string(l)] = blockersJSON(v.Blockers[l])

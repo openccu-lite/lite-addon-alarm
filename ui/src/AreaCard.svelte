@@ -86,7 +86,7 @@
     </div>
 
     <!-- the alarm's place: the running alarm with "silence", then the alarm memory with "acknowledge";
-         without an alarm the sensors worth a look stand here -->
+         a pre-alarm that runs; without them the sensors worth a look stand here -->
     <div class="alm-alarm" class:alm-alarm-on={running} class:alm-alarm-memory={!!memory && !running} data-testid="alarm-slot">
         {#if memory}
             <div class="alm-alarm-line">
@@ -106,6 +106,17 @@
             {:else}
                 <button class="alm-alarm-button" disabled={!operate || busy} onclick={onacknowledge} data-testid="acknowledge"><Icon name="check" size={18} />{t('Acknowledge')}</button>
             {/if}
+        {:else if area.prealarm?.running}
+            <!-- a pre-alarm: somebody outside while the area is armed at full protection -->
+            <div class="alm-alarm-line alm-prealarm" data-testid="prealarm">
+                <div class="alm-alarm-icon"><Icon name="eye" size={22} /></div>
+                <div class="alm-alarm-text">
+                    <div class="alm-alarm-title" data-testid="prealarm-title">{t('Pre-alarm')}</div>
+                    <div class="alm-alarm-what" title={area.prealarm.sensor} data-testid="prealarm-sensor">
+                        {area.prealarm.sensor} · {clock(area.prealarm.at, i18n.language, now)}{area.prealarm.until ? ' · ' + t('until {time}', {time: clock(area.prealarm.until, i18n.language, now)}) : ''}
+                    </div>
+                </div>
+            </div>
         {:else}
             <div class="alm-noted" data-testid="noted">
                 {#each noted as x (x.s.datapoint)}

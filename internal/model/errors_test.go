@@ -10,6 +10,8 @@ import (
 func TestRefusals(t *testing.T) {
 	sensor := "sensors:\n  - datapoint: A/b:1/C\n    kind: door\n    levels:\n      - full\n"
 	output := "outputs:\n  - channel: A/b:1\n    type: siren\n    on:\n      - hazard\n"
+	hook := "sensors:\n  - datapoint: Webhook/cam:1/MOTION\n    kind: outdoor\n    token: %s\n"
+	hook = fmt.Sprintf(hook, "0123456789abcdefghijklmnopqrstuvwxyzABCD")
 	control := "controls:\n  - datapoint: A/k:1/PRESS_SHORT\n    action: disarm\n"
 	many := func(head, item string, n int) string {
 		var b strings.Builder
@@ -78,7 +80,7 @@ func TestRefusals(t *testing.T) {
 		{"name: a\noutputs:\n  - channel: 7\n", "f:3: channel must be text"},
 		{"name: a\noutputs:\n  - channel: A/b\n    type: siren\n", `f:3: channel: "A/b" is not a channel`},
 		{"name: a\noutputs:\n  - channel: A/b:1\n", "f:3: an output needs its type"},
-		{"name: a\noutputs:\n  - channel: A/b:1\n    type: horn\n", `f:4: type: "horn" is not one of siren, light, switch`},
+		{"name: a\noutputs:\n  - channel: A/b:1\n    type: horn\n", `f:4: type: "horn" is not one of siren, light, switch, player`},
 		{"name: a\noutputs:\n  - channel: A/b:1\n    name: 1\n    type: siren\n", "f:4: name must be text"},
 		{"name: a\noutputs:\n  - channel: A/b:1\n    type: siren\n    on: fire\n", "f:5: on must be a list"},
 		{"name: a\noutputs:\n  - channel: A/b:1\n    type: siren\n    on:\n      - fire\n", `f:6: on: "fire" is not one of`},
@@ -89,6 +91,17 @@ func TestRefusals(t *testing.T) {
 		{many("name: a\n"+output+"    values:\n", "      K%d: 1\n", MaxValues+1), "f:8: at most 16 values"},
 		{"name: a\n" + output + "    colour: red\n", `f:7: unknown key "colour" in an output`},
 		{many("name: a\noutputs:\n", "  - channel: A/b:%d\n    type: light\n    on:\n      - hazard\n", MaxOutputs+1), "f:3: an area has at most 32 outputs"},
+		{"name: a\nprealarm: 5min\n", "f:2: prealarm must be a mapping"},
+		{"name: a\nprealarm:\n  duration: soon\n", `f:3: duration: "soon" is not a duration`},
+		{"name: a\nprealarm:\n  escalate: perhaps\n", "f:3: escalate must be true or false"},
+		{"name: a\nprealarm:\n  siren: true\n", `f:3: unknown key "siren" in prealarm (known: duration, cooldown, escalate, window, sustain)`},
+		{"name: a\n" + hook + "    token: 5\n", `f:6: the key "token" is there twice`},
+		{"name: a\nsensors:\n  - datapoint: Webhook/cam:1/MOTION\n    kind: outdoor\n    token: 5\n", "f:5: token must be text"},
+		{"name: a\n" + hook + "    allow: 10.0.0.1\n", "f:6: allow must be a list"},
+		{"name: a\n" + hook + "    allow:\n      - 1\n", "f:7: an entry of allow must be text: an address or a range"},
+		{"name: a\n" + hook + "    allow:\n      - - x\n", "f:7: an entry of allow must be a single value"},
+		{many("name: a\n"+hook+"    allow:\n", "      - 10.0.0.%d\n", MaxAllow+1), "f:7: at most 16 addresses and ranges in allow"},
+		{"name: a\n" + output + "    prealarm: 2\n", "f:7: prealarm must be true or false"},
 		{"name: a\ncontrols: x\n", "f:2: controls must be a list"},
 		{"name: a\ncontrols:\n  - x\n", "f:3: a control device must be a mapping"},
 		{"name: a\ncontrols:\n  - action: disarm\n", "f:3: a control device needs its datapoint"},
@@ -132,6 +145,43 @@ func TestRefusals(t *testing.T) {
 		{"name: a\noutputs:\n  - channel: A/b:1\n    type: switch\n    not_when_silent: true\n    on:\n      - hazard\n", "f: output A/b:1: a switch counts as acoustic"},
 		{"name: a\n" + output + "    values:\n      \"a b\": 1\n", `f: output A/b:1: "a b" is not a parameter's name`},
 		{"name: a\n" + output + "    values:\n      A: \"\"\n", "f: output A/b:1: the value of A: a name is needed"},
+		// the pre-alarm's times
+		{"name: a\nprealarm:\n  duration: 5s\n", "f: prealarm.duration must be from 10s to 30min"},
+		{"name: a\nprealarm:\n  duration: 31min\n", "f: prealarm.duration must be from 10s to 30min"},
+		{"name: a\nprealarm:\n  cooldown: 2h\n", "f: prealarm.cooldown must be from 0s to 1h"},
+		{"name: a\nprealarm:\n  window: 5s\n", "f: prealarm.window must be from 10s to 10min"},
+		{"name: a\nprealarm:\n  sustain: 10s\n", "f: prealarm.sustain must be from 30s to 30min, in whole seconds, or 0s for never"},
+		// an outdoor sensor is watched at full protection and has no switches
+		{"name: a\nsensors:\n  - datapoint: A/b:1/C\n    kind: outdoor\n    levels:\n      - full\n", "f: sensor A/b:1/C: an outdoor sensor is watched at full protection only and has no levels and no switches"},
+		{"name: a\nsensors:\n  - datapoint: A/b:1/C\n    kind: outdoor\n    entry_delay: true\n", "f: sensor A/b:1/C: an outdoor sensor is watched at full protection only"},
+		{"name: a\nsensors:\n  - datapoint: A/b:1/C\n    kind: outdoor\n    always: true\n", "f: sensor A/b:1/C: an outdoor sensor is watched at full protection only"},
+		// a webhook: an outdoor sensor with its datapoint's form, its token, and nothing else
+		{"name: a\nsensors:\n  - datapoint: Webhook/cam:1/MOTION\n    kind: motion\n    levels:\n      - full\n    token: 0123456789abcdefghijklmnopqrstuvwxyzABCD\n", "f: sensor Webhook/cam:1/MOTION: a webhook is an outdoor sensor"},
+		{"name: a\nsensors:\n  - datapoint: Webhook/cam:2/MOTION\n    kind: outdoor\n    token: 0123456789abcdefghijklmnopqrstuvwxyzABCD\n", "f: sensor Webhook/cam:2/MOTION: a webhook's datapoint is Webhook/<id>:1/MOTION"},
+		{"name: a\nsensors:\n  - datapoint: Webhook/cam:1/STATE\n    kind: outdoor\n    token: 0123456789abcdefghijklmnopqrstuvwxyzABCD\n", "f: sensor Webhook/cam:1/STATE: a webhook's datapoint is Webhook/<id>:1/MOTION"},
+		{"name: a\nsensors:\n  - datapoint: Webhook/cam:1/MOTION\n    kind: outdoor\n", "f: sensor Webhook/cam:1/MOTION: a webhook needs its token: 32 to 64 letters, digits, - and _"},
+		{"name: a\nsensors:\n  - datapoint: Webhook/cam:1/MOTION\n    kind: outdoor\n    token: short\n", "f: sensor Webhook/cam:1/MOTION: a webhook needs its token"},
+		{"name: a\nsensors:\n  - datapoint: Webhook/cam:1/MOTION\n    kind: outdoor\n    token: \"0123456789abcdefghijklmnopqrstuvwxyzABC/\"\n", "f: sensor Webhook/cam:1/MOTION: a webhook needs its token"},
+		{"name: a\n" + hook + "    active:\n      - true\n", "f: sensor Webhook/cam:1/MOTION: every call of a webhook counts, active names nothing"},
+		{"name: a\nsensors:\n  - datapoint: A/b:1/C\n    kind: outdoor\n    token: 0123456789abcdefghijklmnopqrstuvwxyzABCD\n", "f: sensor A/b:1/C: token and allow are for a webhook"},
+		{"name: a\nsensors:\n  - datapoint: A/b:1/C\n    kind: outdoor\n    allow:\n      - 10.0.0.1\n", "f: sensor A/b:1/C: token and allow are for a webhook"},
+		{"name: a\n" + hook + "    allow:\n      - home\n", `f: sensor Webhook/cam:1/MOTION: allow: "home" is neither an address nor a range`},
+		{"name: a\n" + hook + "    allow:\n      - 192.168.1.20/24\n", `f: sensor Webhook/cam:1/MOTION: allow: "192.168.1.20/24" is neither an address nor a range`},
+		{"name: a\n" + hook + "    allow:\n      - fe80::1%%eth0\n", "f: sensor Webhook/cam:1/MOTION: allow:"},
+		{"name: a\n" + hook + "    allow:\n      - 10.0.0.1\n      - 10.0.0.1/32\n", "f: sensor Webhook/cam:1/MOTION: allow: 10.0.0.1 is there twice"},
+		// an output is for an alarm, for the pre-alarm, or for both; a switch is on for the alarm duration at most
+		{"name: a\noutputs:\n  - channel: A/b:1\n    type: light\n    prealarm: false\n", "f: output A/b:1: on must name at least one of intrusion, tamper, panic, hazard (or prealarm: true)"},
+		{"name: a\noutputs:\n  - channel: A/b:1\n    type: player\n    prealarm: true\n", "f: output A/b:1: a player is on for the alarm duration at most"},
+		{"name: a\noutputs:\n  - channel: A/b:1\n    type: player\n    on:\n      - intrusion\n    not_when_silent: true\n", "f: output A/b:1: a player counts as acoustic"},
+		{"name: a\noutputs:\n  - channel: A/b:1\n    type: player\n    on:\n      - intrusion\n    values:\n      SOUNDFILE: 254\n", "f: output A/b:1: SOUNDFILE must be a sound file's number from 0 to 253"},
+		{"name: a\noutputs:\n  - channel: A/b:1\n    type: player\n    on:\n      - intrusion\n    values:\n      SOUNDFILE: 1.5\n", "f: output A/b:1: SOUNDFILE must be"},
+		{"name: a\noutputs:\n  - channel: A/b:1\n    type: player\n    on:\n      - intrusion\n    values:\n      SOUNDFILE: x\n", "f: output A/b:1: SOUNDFILE must be"},
+		{"name: a\noutputs:\n  - channel: A/b:1\n    type: player\n    on:\n      - intrusion\n    values:\n      LEVEL: 0\n", "f: output A/b:1: LEVEL (the volume) must be more than 0"},
+		{"name: a\noutputs:\n  - channel: A/b:1\n    type: player\n    on:\n      - intrusion\n    values:\n      LEVEL: 1.2\n", "f: output A/b:1: LEVEL (the volume)"},
+		{"name: a\noutputs:\n  - channel: A/b:1\n    type: player\n    on:\n      - intrusion\n    values:\n      DURATION_VALUE: 601\n", "f: output A/b:1: DURATION_VALUE must be whole seconds from 1 to 600"},
+		{"name: a\noutputs:\n  - channel: A/b:1\n    type: player\n    on:\n      - intrusion\n    values:\n      DURATION_VALUE: 0\n", "f: output A/b:1: DURATION_VALUE must be whole seconds"},
+		{"name: a\noutputs:\n  - channel: A/b:1\n    type: player\n    on:\n      - intrusion\n    values:\n      REPETITIONS: 3\n", "f: output A/b:1: REPETITIONS is not a value of a player"},
+		{"name: a\noutputs:\n  - channel: A/b:1\n    type: switch\n    prealarm: true\n", "f: output A/b:1: a switch is on for the alarm duration at most, so with it as a pre-alarm output prealarm.duration must not be longer than alarm_duration"},
 		{"name: a\n" + control + "  - datapoint: A/k:1/PRESS_SHORT\n    action: panic\n", "f: control device A/k:1/PRESS_SHORT is there twice"},
 		{"name: a\n" + control + "    name: \"x \"\n", "f: control device A/k:1/PRESS_SHORT: the name must be"},
 		// a key is a control device or a sensor: not both, whichever of its presses each names
@@ -167,19 +217,22 @@ func TestCheckOfAnAreaBuiltByHand(t *testing.T) {
 		t.Fatal(err)
 	}
 	for want, change := range map[string]func(a *Area){
-		"is not a datapoint":                func(a *Area) { a.Sensors[0].Datapoint = Ref{} },
-		"is not one of door":                func(a *Area) { a.Sensors[0].Kind = "gate" },
-		`level "night"`:                     func(a *Area) { a.Sensors[0].Levels = []Level{"night"} },
-		"an active value must be":           func(a *Area) { a.Sensors[0].Active = []any{struct{}{}} },
-		"at most 16 active values":          func(a *Area) { a.Sensors[0].Active = make([]any, MaxActive+1) },
-		"is not a channel":                  func(a *Area) { a.Outputs[0].Channel = "x" },
-		`type "horn"`:                       func(a *Area) { a.Outputs[0].Type = "horn" },
-		`"fire" is not one of`:              func(a *Area) { a.Outputs[0].On = []AlarmKind{"fire"} },
-		"the value of A must be":            func(a *Area) { a.Outputs[0].Values = map[string]any{"A": []int{1}} },
-		"at most 16 values":                 func(a *Area) { a.Outputs[0].Values = bigValues() },
-		"at most 250 sensors":               func(a *Area) { a.Sensors = make([]Sensor, MaxSensors+1) },
-		"at most 32 outputs":                func(a *Area) { a.Outputs = make([]Output, MaxOutputs+1) },
-		"at most 64 control devices":        func(a *Area) { a.Controls = make([]Control, MaxControls+1) },
+		"is not a datapoint":         func(a *Area) { a.Sensors[0].Datapoint = Ref{} },
+		"is not one of door":         func(a *Area) { a.Sensors[0].Kind = "gate" },
+		`level "night"`:              func(a *Area) { a.Sensors[0].Levels = []Level{"night"} },
+		"an active value must be":    func(a *Area) { a.Sensors[0].Active = []any{struct{}{}} },
+		"at most 16 active values":   func(a *Area) { a.Sensors[0].Active = make([]any, MaxActive+1) },
+		"is not a channel":           func(a *Area) { a.Outputs[0].Channel = "x" },
+		`type "horn"`:                func(a *Area) { a.Outputs[0].Type = "horn" },
+		`"fire" is not one of`:       func(a *Area) { a.Outputs[0].On = []AlarmKind{"fire"} },
+		"the value of A must be":     func(a *Area) { a.Outputs[0].Values = map[string]any{"A": []int{1}} },
+		"at most 16 values":          func(a *Area) { a.Outputs[0].Values = bigValues() },
+		"at most 250 sensors":        func(a *Area) { a.Sensors = make([]Sensor, MaxSensors+1) },
+		"at most 32 outputs":         func(a *Area) { a.Outputs = make([]Output, MaxOutputs+1) },
+		"at most 64 control devices": func(a *Area) { a.Controls = make([]Control, MaxControls+1) },
+		"at most 16 addresses and ranges": func(a *Area) {
+			a.Sensors[0] = Sensor{Datapoint: Ref{"Webhook", "c:1", "MOTION"}, Kind: KindOutdoor, Token: strings.Repeat("t", 32), Allow: make([]string, MaxAllow+1)}
+		},
 		"control device 1: ":                func(a *Area) { a.Controls = []Control{{Action: ActionDisarm}} },
 		`action "open"`:                     func(a *Area) { a.Controls = []Control{{Datapoint: Ref{"A", "k:1", "PRESS_SHORT"}, Action: "open"}} },
 		"alarms_per_arming must be":         func(a *Area) { a.AlarmsPerArming = 11 },

@@ -207,7 +207,8 @@ func TestShapes(t *testing.T) {
 		"HMW-LC-Sw2-DR/SWITCH":                       ShapeState,
 		"HMIP-SWDO/SHUTTER_CONTACT":                  ShapeNone,
 		"HMIP-SWDO/MAINTENANCE":                      ShapeNone,
-		"HmIP-MP3P/ACOUSTIC_SIGNAL_VIRTUAL_RECEIVER": ShapeLevel,
+		"HmIP-MP3P/ACOUSTIC_SIGNAL_VIRTUAL_RECEIVER": ShapePlayer,
+		"HmIP-MP3P/DIMMER_VIRTUAL_RECEIVER":          ShapeLevel,
 	} {
 		if got := ShapeOf(describe(t, what)); got != want {
 			t.Errorf("%s: shape %d, want %d", what, got, want)

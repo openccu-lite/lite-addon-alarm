@@ -40,6 +40,9 @@ type State struct {
 	// Episode is the alarm that is running, Memory the alarm memory.
 	Episode *Episode `json:"episode,omitempty"`
 	Memory  *Memory  `json:"memory,omitempty"`
+	// Pre is what the area knows of its outdoor sensors and its pre-alarm; it is there exactly
+	// while the area is armed at full protection.
+	Pre *Prealarm `json:"pre,omitempty"`
 	// Seq is the sequence number of the last log entry.
 	Seq uint64 `json:"seq"`
 }
@@ -62,6 +65,38 @@ type Episode struct {
 	LightUntil time.Time `json:"light_until"`
 	// Silenced: stopped by hand; no output starts again for the kinds of this alarm.
 	Silenced bool `json:"silenced,omitempty"`
+}
+
+// Prealarm is the pre-alarm's side of an area that is armed at full protection: when the
+// outdoor sensors begin to count, the pre-alarm that runs or ran last, and what each outdoor
+// sensor did.
+type Prealarm struct {
+	// From is when the outdoor sensors begin to count: a while after the area became armed,
+	// so whoever armed it can leave past them.
+	From time.Time `json:"from"`
+	// Running: the pre-alarm's outputs are on until Until.
+	Running bool      `json:"running,omitempty"`
+	Until   time.Time `json:"until,omitzero"`
+	// Quiet is until when no new pre-alarm starts: the one that ran, and the cooldown after it.
+	Quiet time.Time `json:"quiet,omitzero"`
+	// Sensor, Datapoint and At say what raised the pre-alarm that runs or ran last.
+	Sensor    string    `json:"sensor,omitempty"`
+	Datapoint string    `json:"datapoint,omitempty"`
+	At        time.Time `json:"at,omitzero"`
+	// Seen is what each outdoor sensor did, by datapoint.
+	Seen map[string]Seen `json:"seen,omitempty"`
+}
+
+// Seen is an outdoor sensor as the pre-alarm knows it.
+type Seen struct {
+	// Last is when the sensor last became active - what the window between two sensors is
+	// measured from; zero once it was counted for an alarm.
+	Last time.Time `json:"last,omitzero"`
+	// Since is since when the sensor has been active without a break; zero while it is not.
+	Since time.Time `json:"since,omitzero"`
+	// Hold is until when a webhook's call counts as "active": a webhook has no state, each
+	// call holds it active for WebhookHold.
+	Hold time.Time `json:"hold,omitzero"`
 }
 
 func (e *Episode) kind(k model.AlarmKind) *EpisodeKind {
@@ -115,6 +150,16 @@ func (s *State) clone() State {
 		m := *s.Memory
 		m.More = append([]Activation(nil), s.Memory.More...)
 		c.Memory = &m
+	}
+	if s.Pre != nil {
+		p := *s.Pre
+		if s.Pre.Seen != nil {
+			p.Seen = make(map[string]Seen, len(s.Pre.Seen))
+			for k, v := range s.Pre.Seen {
+				p.Seen[k] = v
+			}
+		}
+		c.Pre = &p
 	}
 	return c
 }
@@ -276,6 +321,22 @@ func (s *State) check() error {
 		}
 		if s.Memory == nil {
 			return errors.New("an alarm without its memory")
+		}
+	}
+	if p := s.Pre; p != nil {
+		if (s.Mode != ModeArmed && s.Mode != ModeEntryDelay) || s.Level != model.LevelFull {
+			return errors.New("a pre-alarm's state in an area that is not armed at full protection")
+		}
+		if p.From.IsZero() || (p.Running && p.Until.IsZero()) {
+			return errors.New("a pre-alarm without its times")
+		}
+		if checkText(p.Sensor) != nil || checkText(p.Datapoint) != nil || len(p.Seen) > model.MaxSensors {
+			return errors.New("a pre-alarm's state holds what is none")
+		}
+		for dp := range p.Seen {
+			if _, err := model.ParseRef(dp); err != nil {
+				return err
+			}
 		}
 	}
 	if m := s.Memory; m != nil {

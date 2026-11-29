@@ -23,6 +23,12 @@ silent: false
 unreachable_is_alarm: false
 rpc_may_arm: false
 controls_may_bypass: false
+prealarm:
+  duration: 5min
+  cooldown: 5min
+  escalate: false
+  window: 2min
+  sustain: 3min
 sensors:
   - datapoint: HmIP-RF/0000DA498D1234:1/STATE
     name: Haustür
@@ -59,6 +65,16 @@ sensors:
     name: Tresor
     kind: door
     always: true
+  - datapoint: HmIP-RF/00091F29A51234:1/MOTION
+    name: Bewegung Garten
+    kind: outdoor
+  - datapoint: Webhook/kamera-einfahrt:1/MOTION
+    name: Kamera Einfahrt
+    kind: outdoor
+    token: kV3pXw9Tz1LqR7mYc2Nf8BhJ4sGd6AeU0oKiPx5W
+    allow:
+      - 192.168.1.20
+      - 192.168.30.0/24
 outputs:
   - channel: HmIP-RF/00245A498E1234:3
     name: Sirene Flur
@@ -79,10 +95,21 @@ outputs:
       - intrusion
       - panic
     not_when_silent: true
+    prealarm: true
   - channel: BidCos-RF/OEQ7654321:1
     type: switch
     on:
       - intrusion
+  - channel: HmIP-RF/0039DD898C1234:2
+    name: Ansage Flur
+    type: player
+    on:
+      - intrusion
+      - panic
+    values:
+      DURATION_VALUE: 30
+      LEVEL: 0.6
+      SOUNDFILE: 3
 controls:
   - datapoint: HmIP-RF/000B5D898B1234:1/PRESS_SHORT
     name: Schlüsselbund Vollschutz
@@ -121,6 +148,11 @@ characters. It never changes; the name can.
 | `unreachable_is_alarm` | a sensor that becomes unreachable while armed is a tamper alarm, not only a warning | `true`, `false` | `false` |
 | `rpc_may_arm` | clients of the lite-rpc interface may arm, disarm, silence and acknowledge; without it they see the area and can raise a panic alarm, nothing more | `true`, `false` | `false` |
 | `controls_may_bypass` | a control device may arm anyway while sensors are open (they are bypassed and named in the log) | `true`, `false` | `false` |
+| `prealarm.duration` | how long the outputs marked `prealarm` are on at a pre-alarm; never longer than `light_duration`, and not longer than `alarm_duration` while a switch or a player is marked | `10s` to `30min` | `5min` |
+| `prealarm.cooldown` | the pause after a pre-alarm during which no new one starts | `0s` to `1h` | `5min` |
+| `prealarm.escalate` | the pre-alarm becomes a burglar alarm: a second, different outdoor sensor within `prealarm.window`, or one sensor active without a break for `prealarm.sustain` | `true`, `false` | `false` |
+| `prealarm.window` | the time within which a second outdoor sensor escalates | `10s` to `10min` | `2min` |
+| `prealarm.sustain` | how long one outdoor sensor active without a break escalates; `0s`: never | `0s`, or `30s` to `30min` | `3min` |
 | `sensors` | the sensors, at most 250 | a list | none |
 | `outputs` | the outputs, at most 32 | a list | none |
 | `controls` | the control devices, at most 64 | a list | none |
@@ -143,13 +175,15 @@ A sensor is a datapoint and which of its values count as active.
 | --- | --- |
 | `datapoint` | `Interface/ADDRESS:CHANNEL/PARAMETER`; once per area. Required |
 | `name` | what the alarm log and the refusals call the sensor; the datapoint when absent |
-| `kind` | `door`, `window`, `motion`, `tamper`, `hazard` (smoke, water) or `panic`. Required |
+| `kind` | `door`, `window`, `motion`, `tamper`, `hazard` (smoke, water), `panic` or `outdoor` (a pre-alarm's sensor). Required |
 | `levels` | the levels the sensor is watched in: `perimeter`, `full` or both. Required unless the sensor is always active, which has none |
 | `entry_delay` | `true`: an activation starts the entry delay instead of the alarm |
 | `always` | `true`: watched whether the area is armed or not. Hazard and panic sensors always are; the key is for the others (a safe's door) |
 | `may_be_open` | `true`: the sensor does not block arming while it is open; it is watched from the moment it closed |
 | `silent` | `true`: this panic sensor's alarm is silent |
 | `active` | the values that count as active: `true`, `false`, numbers, texts. Absent: `true` and every number other than 0 (of a list: every entry but the first) |
+| `token` | a webhook sensor's secret: 32 to 64 of `A-Z a-z 0-9 _ -`, once per system. Required for a webhook sensor, none for another |
+| `allow` | the addresses and ranges a webhook sensor may be called from, at most 16 (`192.168.1.20`, `192.168.30.0/24`, IPv6 too); absent: from anywhere |
 
 - Door, window and motion sensors raise a burglar alarm (`intrusion`), a tamper sensor a tamper alarm,
   a hazard sensor a hazard alarm, a panic sensor a panic alarm.
@@ -160,6 +194,14 @@ A sensor is a datapoint and which of its values count as active.
   [The devices](devices.md#values-by-name-or-by-number).
 - A datapoint that only reports events (a key press) counts each event as one activation; it can
   only be a panic sensor.
+- An `outdoor` sensor has no levels and none of the switches: it counts while the area is armed at
+  full protection, for a pre-alarm - an alarm only with `prealarm.escalate`; see
+  [The state machine](state-machine.md#the-pre-alarm). Its device's tamper contact and reachability
+  are warnings, never an alarm.
+- A **webhook sensor** is a camera that calls an address: its datapoint is
+  `Webhook/<id>:1/MOTION` (the id is lower-case letters, digits and hyphens), its kind is `outdoor`,
+  and it has a `token`; the address is `/hooks/alarm/<token>` on the system, outside its login. The
+  token stands in this file; the page shows it to administrators only.
 - The tamper contact, the reachability and the battery of every device that has a sensor here are
   supervised without being listed.
 
@@ -169,17 +211,20 @@ A sensor is a datapoint and which of its values count as active.
 | --- | --- |
 | `channel` | `Interface/ADDRESS:CHANNEL`; once per system: an output belongs to one area. Required |
 | `name` | what the alarm log calls the output; the channel when absent |
-| `type` | `siren`, `light` or `switch`. Required |
-| `on` | the alarm kinds the output reacts to: `intrusion`, `tamper`, `panic`, `hazard`; at least one. Required |
+| `type` | `siren`, `light`, `switch` or `player` (an MP3 player). Required |
+| `on` | the alarm kinds the output reacts to: `intrusion`, `tamper`, `panic`, `hazard`; at least one, unless `prealarm` is set |
 | `not_when_silent` | `true`: nothing at a silent alarm. Absent, a siren's or a light's optical signal shows at a silent alarm; an acoustic one never does |
 | `confirm` | `true`: the siren plays its own tones when the area is armed, disarmed and during the delays |
-| `values` | the output's own settings: a siren's tone and light pattern, a dimmer's level; see [The devices](devices.md#outputs) |
+| `prealarm` | `true`: on at a pre-alarm too - a light and a siren's light signal for `prealarm.duration`, a switch or a player as well; a siren never sounds for it |
+| `values` | the output's own settings: a siren's tone and light pattern, a dimmer's level, a player's `SOUNDFILE` (0 to 253), `LEVEL` (the volume, more than 0 to 1) and `DURATION_VALUE` (its own duration, 1 to 600 seconds); see [The devices](devices.md#outputs) |
 
 - A **siren** sounds for the alarm duration and shows its optical signal until the disarm, at most
   for the light duration.
 - A **light** is on until the disarm, at most for the light duration.
 - A **switch** is on for the alarm duration and counts as acoustic (an external sounder): never at a
   silent alarm.
+- A **player** plays its sound file for the alarm duration, or for its own `DURATION_VALUE` when that
+  is shorter; it counts as acoustic like a switch.
 - Every output is switched on with a time limit and is told to stop at the disarm and at "silence
   siren".
 - Which channels can be what, and what is sent to them: [The devices](devices.md).

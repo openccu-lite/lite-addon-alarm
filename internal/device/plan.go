@@ -20,7 +20,29 @@ const (
 	ParamState  = "STATE"
 	ParamLevel  = "LEVEL"
 	ParamOnTime = "ON_TIME"
+	// an MP3 player (HmIP-MP3P): a sound file at a volume (LEVEL) for a duration, played again
+	// and again within it
+	ParamSoundfile   = "SOUNDFILE"
+	ParamRepetitions = "REPETITIONS"
 )
+
+// The entries of an MP3 player's lists this package uses by name, and its defaults.
+const (
+	// PlayerRepetitions is how often a sound is played again within its duration: the most
+	// the list has short of "endless", so a sound ends by itself even on a device that does
+	// not stop at the end of the duration.
+	PlayerRepetitions = "REPETITIONS_014"
+	// RepetitionsEndless is the entry that is never sent.
+	RepetitionsEndless = "INFINITE_REPETITIONS"
+	// DefaultSound and DefaultVolume are what a player plays when the area's file does not say:
+	// its first sound file, at half the volume.
+	DefaultSound  = 1.0
+	DefaultVolume = 0.5
+)
+
+// SoundsNever are the entries of SOUNDFILE an output never plays: "the one before" and "do
+// not care" are no sound one can choose.
+var SoundsNever = []string{"OLD_VALUE", "DO_NOT_CARE"}
 
 // The entries of a siren's lists this package uses by name.
 const (
@@ -52,6 +74,8 @@ const (
 	ShapeState
 	// ShapeLevel: a level from 0 to 1 (LEVEL).
 	ShapeLevel
+	// ShapePlayer: a sound file at a volume for a duration (an MP3 player).
+	ShapePlayer
 )
 
 // ShapeOf reads a channel's shape from its description.
@@ -62,6 +86,14 @@ func ShapeOf(ch Channel) Shape {
 	_, v := ch.writable(ParamDurationValue)
 	if _, seconds := unit.Index(UnitSeconds); a && o && u && v && seconds {
 		return ShapeSiren
+	}
+	sound, sf := ch.writable(ParamSoundfile)
+	rep, r := ch.writable(ParamRepetitions)
+	level, l := ch.writable(ParamLevel)
+	_, seconds := unit.Index(UnitSeconds)
+	_, limited := rep.Index(PlayerRepetitions)
+	if sf && sound.Type == "ENUM" && r && limited && l && level.Type == "FLOAT" && u && v && seconds {
+		return ShapePlayer
 	}
 	if p, ok := ch.writable(ParamState); ok && p.Type == "BOOL" {
 		return ShapeState
@@ -179,12 +211,46 @@ func checkValues(o *model.Output, shape Shape) error {
 			ok = id == ParamAcoustic || id == ParamOptical
 		case model.OutputLight, model.OutputSwitch:
 			ok = id == ParamLevel && shape == ShapeLevel
+		case model.OutputPlayer:
+			ok = id == ParamSoundfile || id == ParamLevel || id == ParamDurationValue
 		}
 		if !ok {
-			return fmt.Errorf("values: %s is not a setting of this output (a siren has %s and %s, a light or switch with a level has %s)", id, ParamAcoustic, ParamOptical, ParamLevel)
+			return fmt.Errorf("values: %s is not a setting of this output (a siren has %s and %s, a light or switch with a level has %s, a player has %s, %s and %s)", id, ParamAcoustic, ParamOptical, ParamLevel, ParamSoundfile, ParamLevel, ParamDurationValue)
 		}
 	}
 	return nil
+}
+
+// playerWrite builds an MP3 player's command: the output's sound file at its volume, played
+// again and again for the time that is left - or for the output's own duration, when that is
+// shorter.
+func playerWrite(o *model.Output, ch Channel, seconds int) (Write, error) {
+	if own, ok := o.Values[ParamDurationValue].(float64); ok {
+		if own < 1 || own > model.MaxAlarmDuration.Std().Seconds() || own != float64(int(own)) {
+			return Write{}, fmt.Errorf("values: %s must be whole seconds from 1 to %d", ParamDurationValue, int(model.MaxAlarmDuration.Std().Seconds()))
+		}
+		seconds = min(seconds, int(own))
+	}
+	volume, _ := setting(o, ParamLevel, DefaultVolume).(float64)
+	if volume <= 0 || volume > 1 {
+		return Write{}, fmt.Errorf("values: %s (the volume) must be more than 0 and at most 1", ParamLevel)
+	}
+	w := Write{Values: map[string]any{}, On: true, Seconds: seconds}
+	for _, f := range []struct {
+		id    string
+		value any
+	}{{ParamSoundfile, setting(o, ParamSoundfile, DefaultSound)}, {ParamLevel, volume}, {ParamRepetitions, PlayerRepetitions},
+		{ParamDurationUnit, UnitSeconds}, {ParamDurationValue, float64(seconds)}} {
+		if err := fit(ch, f.id, f.value, w.Values); err != nil {
+			return Write{}, err
+		}
+	}
+	for _, never := range SoundsNever {
+		if i, has := ch[ParamSoundfile].Index(never); has && w.Values[ParamSoundfile] == i {
+			return Write{}, fmt.Errorf("values: %s %s is no sound to play", ParamSoundfile, never)
+		}
+	}
+	return w, nil
 }
 
 // stopWrite switches a channel off, by its description alone: a stop must not depend on what
@@ -198,6 +264,18 @@ func stopWrite(ch Channel) (Write, error) {
 	case ShapeLevel:
 		w := Write{Values: map[string]any{}}
 		return w, fit(ch, ParamLevel, 0.0, w.Values)
+	case ShapePlayer:
+		// the volume at 0 for a second: what plays is replaced by silence that ends by itself
+		w := Write{Values: map[string]any{}}
+		for _, f := range []struct {
+			id    string
+			value any
+		}{{ParamLevel, 0.0}, {ParamDurationUnit, UnitSeconds}, {ParamDurationValue, float64(StopSeconds)}} {
+			if err := fit(ch, f.id, f.value, w.Values); err != nil {
+				return Write{}, err
+			}
+		}
+		return w, nil
 	case ShapeNone:
 	}
 	return Write{}, fmt.Errorf("the channel has nothing that can be switched off (no siren, no %s, no %s)", ParamState, ParamLevel)
@@ -289,6 +367,14 @@ func Plan(o *model.Output, cmd engine.Command, left time.Duration, ch Channel) (
 				return Write{}, fmt.Errorf("values: %s must be more than 0 and at most 1", ParamLevel)
 			}
 			return w, fit(ch, ParamLevel, level, w.Values)
+		case model.OutputPlayer:
+			if shape != ShapePlayer {
+				return Write{}, fmt.Errorf("the channel is no MP3 player: it lacks %s, %s, %s, %s or %s", ParamSoundfile, ParamLevel, ParamRepetitions, ParamDurationUnit, ParamDurationValue)
+			}
+			if !cmd.Acoustic {
+				return stopWrite(ch)
+			}
+			return playerWrite(o, ch, seconds)
 		}
 	case engine.OpStop:
 	}

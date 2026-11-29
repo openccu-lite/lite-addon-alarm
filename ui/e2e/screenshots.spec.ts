@@ -1,6 +1,6 @@
 import {expect, test, type Browser} from '@playwright/test';
 
-import {api, card, DOOR, GARAGE_DOOR, KEYPAD, quiet, REMOTE, report, restore, SEED, loaded} from './house.js';
+import {api, card, DOOR, GARAGE_DOOR, GARDEN, KEYPAD, LAMP, quiet, REMOTE, report, restore, SEED, loaded} from './house.js';
 
 // The guide's pictures (docs/screenshots/<language>/): taken only when they are asked for
 // (scripts/screenshots.sh), in the first project, light and dark, German and English.
@@ -75,6 +75,35 @@ test('the guide\'s pictures', async ({browser}, info) => {
     await api('POST', 'areas/haus/disarm');
     await api('POST', 'areas/haus/acknowledge');
     await shoot(browser, base, 'log', '#/log', {width: 1180, height: 520});
+
+    // a camera's webhook sensor, as its dialog shows it
+    await shoot(browser, base, 'camera', '#/sensors/haus', {width: 1180, height: 760}, async (page) => {
+        await page.getByTestId('sensor-add-camera').click();
+        await page.getByTestId('sensor-name').fill('Kamera Einfahrt');
+        await page.getByTestId('sensor-allow').fill('192.168.30.0/24');
+    });
+
+    // a pre-alarm: the garden's detector while the house is armed at full protection (it counts
+    // a minute after the arming)
+    await quiet();
+    expect((await api('PUT', 'areas/haus', {area: {...SEED.haus, exit_delay: {perimeter: 0, full: 0},
+        sensors: [...(SEED.haus!.sensors as object[]), {datapoint: GARDEN, name: 'Bewegung Garten', kind: 'outdoor', levels: [], entry_delay: false, always: false, may_be_open: false, silent: false, active: []}],
+        outputs: (SEED.haus!.outputs as {channel: string}[]).map((o) => (o.channel === LAMP ? {...o, prealarm: true} : o))}})).ok).toBe(true);
+    expect((await api('POST', 'areas/haus/arm', {level: 'full'})).ok).toBe(true);
+    await new Promise((r) => setTimeout(r, 61_000));
+    await report(GARDEN, true);
+    await expect.poll(async () => (await (await fetch(`${base}api/v1/overview`)).json()).areas[1].prealarm?.running, {timeout: 9000}).toBe(true);
+    await shoot(browser, base, 'prealarm', '', desktop);
+    await report(GARDEN, false);
+    await api('POST', 'areas/haus/disarm');
+
+    // the rules for Notify (the second daemon runs as if Notify were installed)
+    const notify = 'http://127.0.0.1:18312/addons/alarm/';
+    await fetch(`${notify}api/v1/areas`, {method: 'POST', headers: {'X-CCU-Addon-Request': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({area: {name: 'Haus', exit_delay: {perimeter: 0, full: 30}, entry_delay: 30, alarm_duration: 180, light_duration: 3600, alarms_per_arming: 3, sensors: [], outputs: []}})});
+    await shoot(browser, notify, 'notify', '#/areas', {width: 1180, height: 720}, async (page) => {
+        await page.getByTestId('notify-installed').scrollIntoViewIfNeeded();
+    });
+    await fetch(`${notify}api/v1/areas/haus`, {method: 'DELETE', headers: {'X-CCU-Addon-Request': '1'}});
     await restore();
     await quiet();
 });

@@ -28,10 +28,12 @@ var houseDevices = [][2]string{
 	{"HMIP-WRC2", "000A0000000006"},   // the two panic keys
 	{"HM-Sec-SC", "OEQ0000007"},       // Sabotagelinie (classic)
 	{"HMIP-SWDO", "000A0000000008"},   // Tresor
+	{"HmIP-SMI", "000A0000000009"},    // Bewegung Garten (an outdoor sensor; the camera's webhook is no device)
 	{"HmIP-ASIR", "000B0000000001"},   // Sirene Flur
 	{"HmIP-BDT", "000B0000000002"},    // Licht Flur (a dimmer)
 	{"HM-LC-Sw1-Pl", "OEQ0000003"},    // Außensirene (a classic switch)
 	{"HmIP-ASIR/1", "000B0000000004"}, // Blitzleuchte (a siren with the older firmware)
+	{"HmIP-MP3P", "000B0000000005"},   // Ansage Flur
 	{"HmIP-KRCA", "000E0000000001"},   // the key fob: a key for each action
 	{"HmIP-WKP", "000F0000000001"},    // the keypad: its first code's lock and unlock
 }
@@ -76,6 +78,7 @@ func quiet(sys *fakesys.Server) {
 		sys.Set(dp, 0)
 	}
 	sys.Set(harness.Motion, false)
+	sys.Set(harness.Garden, false)
 	sys.Set(harness.Smoke, 0)
 	sys.Set(harness.TamperLoop, false)
 	sys.Set("BidCos-RF/OEQ0000007:1/ERROR", 0)
@@ -88,7 +91,7 @@ func quiet(sys *fakesys.Server) {
 			sys.Set(iface+"/"+d[1]+":0/LOWBAT", false)
 		}
 	}
-	for _, d := range []string{"000A0000000001", "000A0000000002", "000A0000000003", "000A0000000004", "000A0000000008", "000B0000000001", "000B0000000004"} {
+	for _, d := range []string{"000A0000000001", "000A0000000002", "000A0000000003", "000A0000000004", "000A0000000008", "000A0000000009", "000B0000000001", "000B0000000004"} {
 		sys.Set("HmIP-RF/"+d+":0/SABOTAGE", false)
 	}
 }

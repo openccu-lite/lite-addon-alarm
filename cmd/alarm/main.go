@@ -68,6 +68,7 @@ func run(args []string, stop chan os.Signal) error {
 	id := fs.String("id", "alarm", "the addon id (its token file)")
 	system := fs.String("system", "http://127.0.0.1", "openccu-lite's URL")
 	tokenFile := fs.String("token-file", "", "a token file for the system's API (the addon's own token by default)")
+	hookPath := fs.String("hook-path", "/hooks/alarm/", "the path the webhook sensors are called at, a sensor's token after it; outside the page's path and its session check (the system's web server proxies it; empty: no webhooks)")
 	notifyRC := fs.String("notify-rc", "/usr/local/etc/config/rc.d/notify", "the service script of lite-addon-notify: while it is there the page says how the areas' datapoints become messages")
 	check := fs.Bool("check", false, "read the areas' files, say what is wrong with them, and exit")
 	showVersion := fs.Bool("version", false, "print the version and exit")
@@ -219,6 +220,7 @@ func run(args []string, stop chan os.Signal) error {
 	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return serving }, Handler: httpapi.New(httpapi.Options{
 		BasePath: *basePath, WWW: *www, Wrap: wrap, Version: version, Started: time.Now(),
 		Engine: eng, Areas: areas, Bad: badFiles, Devices: devices, Catalog: devices.Catalog, Files: tree, Lister: lite,
+		HookPath: *hookPath, Log: logf,
 		Notify: func() bool { _, err := os.Stat(*notifyRC); return err == nil },
 		Commit: func(paths []string, author, message string) {
 			queue.Enqueue(paths, repo.Author{Name: author, Email: "alarm@localhost"}, message)

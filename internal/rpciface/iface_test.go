@@ -226,7 +226,7 @@ func TestTheAreaIsADevice(t *testing.T) {
 	}
 	// the values of an area at rest: what can be read, and nothing that cannot
 	values := r.must("getParamset", "area-haus:1", "VALUES").(map[string]any)
-	want := map[string]any{ParamState: 0, ParamAlarm: false, ParamAlarmKind: 0, ParamAlarmSensor: "", ParamReady: true, ParamOpenSensors: 0, ParamDelay: 0}
+	want := map[string]any{ParamState: 0, ParamAlarm: false, ParamAlarmKind: 0, ParamAlarmSensor: "", ParamReady: true, ParamOpenSensors: 0, ParamDelay: 0, ParamPrealarm: false}
 	if !reflect.DeepEqual(values, want) {
 		t.Fatalf("the values: %v", values)
 	}
@@ -1059,4 +1059,31 @@ func FuzzDecodeCall(f *testing.F) {
 			t.Fatalf("%s%v broke the outputs' rules: %v", method, args, v)
 		}
 	})
+}
+
+// PREALARM is true while a pre-alarm's outputs are on: an event at its start and one at its end.
+func TestThePrealarmAsAnEvent(t *testing.T) {
+	r := newRig(t, Options{}, allowed())
+	c := newClient(t)
+	r.must("init", c.srv.URL, "client-1")
+	r.drain()
+	c.take()
+	if err := r.w.Engine.Arm("haus", model.LevelFull, false, harness.User); err != nil {
+		t.Fatal(err)
+	}
+	r.w.Advance(time.Hour)
+	r.drain()
+	c.take()
+	r.w.Hook(harness.Camera)
+	r.drain()
+	events, _, _ := c.take()
+	if value(events, ParamPrealarm) != true || value(events, ParamState) != nil {
+		t.Fatalf("the pre-alarm: %v", events)
+	}
+	r.w.Advance(r.w.Areas[0].PrealarmTime().Std())
+	r.drain()
+	events, _, _ = c.take()
+	if value(events, ParamPrealarm) != false {
+		t.Fatalf("the pre-alarm's end: %v", events)
+	}
 }

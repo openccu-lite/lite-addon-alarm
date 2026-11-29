@@ -49,6 +49,9 @@ var house = []device{
 	{"HmIP-BDT", "000B0000000003", "Dimmer Wohnzimmer", map[string]string{"4": "Deckenlicht Wohnzimmer"}, map[string]any{"0/UNREACH": false}},
 	{"HmIP-ASIR", "000B0000000004", "Sirene Garage", map[string]string{"3": "Sirene Garage"}, quiet(map[string]any{"0/SABOTAGE": false})},
 	{"HMW-LC-Sw2-DR", "PEQ0000001", "Schaltaktor Keller", map[string]string{"3": "Kellerlicht"}, nil},
+	// outdoors: a motion detector in the garden (an outdoor sensor of the pre-alarm); an MP3 player
+	{"HmIP-SMI", "000A0000000013", "Bewegung Garten", map[string]string{"1": "Bewegung Garten"}, quiet(map[string]any{"1/MOTION": false, "0/SABOTAGE": false})},
+	{"HmIP-MP3P", "000B0000000005", "MP3-Player Flur", map[string]string{"2": "Ansage Flur"}, quiet(nil)},
 	// the control devices: a remote with a key for each action, a keypad, a classic wall button
 	{"HmIP-KRCA", "000A0000000010", "Fernbedienung", map[string]string{"1": "Fernbedienung Vollschutz", "2": "Fernbedienung Hüllschutz", "3": "Fernbedienung Unscharf", "4": "Fernbedienung Licht"}, quiet(nil)},
 	{"HmIP-WKP", "000A0000000011", "Keypad Haustür", nil, quiet(map[string]any{"0/SABOTAGE": false})},

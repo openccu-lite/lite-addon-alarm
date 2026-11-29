@@ -13,7 +13,7 @@ set -e
 cd "$(dirname "$0")/.."
 GO=${GO:-go}
 T=${1:-10s}
-for target in model:FuzzDecodeArea model:FuzzParseDuration model:FuzzParseRef engine:FuzzDecodeState engine:FuzzWalk device:FuzzDescription device:FuzzValue device:FuzzOutputs rpciface:FuzzDecodeCall; do
+for target in model:FuzzDecodeArea model:FuzzParseDuration model:FuzzParseRef model:FuzzParseAllow engine:FuzzDecodeState engine:FuzzWalk device:FuzzDescription device:FuzzValue device:FuzzOutputs rpciface:FuzzDecodeCall httpapi:FuzzCallerOf; do
     pkg=${target%%:*}
     name=${target##*:}
     echo "fuzz $pkg $name for $T"

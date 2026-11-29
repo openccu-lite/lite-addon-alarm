@@ -22,6 +22,41 @@ Setting up takes four steps:
 - **Radio can be disturbed.** A sensor that cannot be reached is named as a warning, and can count as an alarm if you choose so for the area.
 - **The siren's time is yours to choose,** within 20 seconds and 10 minutes. Three minutes are usual; your neighbours and your local rules decide what is right.
 
+## <a id="howto"></a>The first steps
+
+A house with motion detectors inside and in the garage, contacts at the front door, the windows and
+the garage door, a motion detector outside - and, to begin with, a message to your phone instead of
+a siren. Each step names the section with the details.
+
+1. **An area.** On **Areas**, **New area**: "Haus". The times can stay as they are (exit delay 30
+   seconds at full protection, entry delay 30 seconds). If the garage is armed on its own, a second
+   area "Garage" - otherwise the garage's sensors go into "Haus". See [Areas](#areas).
+2. **Motion detectors inside.** On **Sensors**, **Add a sensor**, pick the detector from the list of
+   your devices. The kind **Motion** is proposed with **Full protection** only: a motion detector is
+   for when nobody is home. The same for the garage's detector, in its area. See [Sensors](#sensors).
+3. **Door and window contacts.** Add the contacts of the windows and of the garage door: kind
+   **Window** or **Door**, watched at **Perimeter** and **Full protection**. For the front door,
+   which you come in through, also tick **With the entry delay**: opening it starts the entry delay,
+   time enough to disarm. A window that may stay tilted gets **May be open when arming**.
+4. **Outside.** Add the motion detector outside and choose the kind **Outdoor (pre-alarm)**. While
+   the house is armed at full protection, it switches the outputs marked "at a pre-alarm" on - a
+   light inside, later perhaps an announcement. A camera that calls an address is added with **Add a
+   camera (webhook)**. See [The pre-alarm](#prealarm).
+5. **A message as the alarm.** No siren yet: install the addon **Notify**, then the Areas page shows
+   the rules to set up there - for the beginning "an alarm, with the sensor that raised it"
+   (`ALARM_SENSOR`) and, for the outside, "a pre-alarm" (`PREALARM`). In Notify make each a
+   datapoint rule for the device `area-haus` of the interface **Alarm**. See
+   [Notifications](#notifications).
+6. **Try it.** On **Sensors** walk through the house: open each door and window, pass each detector
+   and watch **Last activation** (the walk test). Then arm **Full protection** on the dashboard, wait
+   for the exit delay, open the front door and let the entry delay run out: the alarm, and the
+   message on your phone. **Disarm**, then **Acknowledge** the alarm memory.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/en/notify-dark.png"><img alt="The rules for Notify on the Areas page" src="../screenshots/en/notify.png"></picture>
+
+A siren, a light or an MP3 player is added on **Outputs** when you want one; **Test** tries it for five
+seconds.
+
 ## <a id="dashboard"></a>The dashboard
 
 Every area is a panel: the state in large letters with its colour and picture, the readiness, the alarm's place, and three buttons that are always where they are. Beside the areas stand the warnings and the newest entries of the alarm log. Nothing on a panel moves or changes its size when the state changes, so it reads at a glance on a wall tablet as on a phone.
@@ -120,6 +155,7 @@ Tamper contact, reachability and battery of every device that has a sensor or an
 | Tamper | a tamper alarm | at both levels |
 | Hazard (smoke, water) | a hazard alarm, which always sounds | always, armed or not |
 | Panic | a panic alarm | always, armed or not |
+| Outdoor (pre-alarm) | a [pre-alarm](#prealarm); an alarm only where the area escalates | while the area is armed at full protection |
 
 ### <a id="sensor-switches"></a>Options
 
@@ -144,12 +180,47 @@ What sounds and lights at an alarm: sirens (HmIP-ASIR and its relatives: tone, l
 | Siren | sounds for the alarm duration; its light stays on until the disarm, at most for the light duration |
 | Light | on until the disarm, at most for the light duration |
 | Switch | on for the alarm duration, like a siren: never at a silent alarm |
+| MP3 player | plays its sound file for the alarm duration, or its own shorter duration: never at a silent alarm |
 
-Per output you choose the kinds of alarm it reacts to, for a siren its tone and light signal and whether it plays its own short confirmation tones at arming, disarming and during the delays, for a dimmer its brightness, and whether it stays dark at a silent alarm.
+Per output you choose the kinds of alarm it reacts to, whether it is on at a [pre-alarm](#prealarm) too, for a siren its tone and light signal and whether it plays its own short confirmation tones at arming, disarming and during the delays, for a dimmer its brightness, and whether it stays dark at a silent alarm.
+
+### <a id="player"></a>An MP3 player
+
+The HmIP-MP3P plays a sound file from its memory card: a siren sound, a chime, a spoken announcement ("This house is protected by an alarm system"). Per player you choose the **sound file** by its number on the card (1 is the first file, 0 the player's own sound), the **volume** and, if you like, a **duration** of its own that is shorter than the alarm duration - so an announcement plays once or a few times instead of for three minutes. Without one it plays for the alarm duration.
+
+It counts as acoustic, like a switch: never at a silent alarm, and at a pre-alarm only where the pre-alarm is no longer than the alarm duration. Like every output it is switched on with a time limit: the sound, the volume and the duration in seconds go out in one command, and the sound is repeated at most fourteen times, never endlessly - so it ends even if the player did not stop at the end of the duration. Its stop is the volume at 0 for a second. The player's light ring is not an output.
 
 ### <a id="output-test"></a>Test
 
 **Test** switches one output on for five seconds, with all it can - a siren with sound and light. It works only while the area is disarmed and no alarm is running, and every test is an entry in the alarm log.
+
+## <a id="prealarm"></a>The pre-alarm
+
+While nobody is home, somebody in the garden or at the driveway is worth a reaction before they are inside: the pre-alarm. While an area is **armed at full protection**, its outdoor sensors - motion detectors outside and cameras that call a [webhook](#webhooks) - switch on the outputs marked **at a pre-alarm**: lights inside, a chime, an announcement on an MP3 player. A siren never sounds for a pre-alarm; a siren marked for it shows its light signal only.
+
+- **When it counts:** only at full protection, and from a minute after the arming (or the exit delay, if that is longer) - whoever arms leaves past the outdoor sensors. At perimeter and disarmed an outdoor sensor does nothing; the column **Last activation** still shows it, for the walk test.
+- **How long:** the outputs are on for the **pre-alarm duration** (5 minutes by default, never longer than the light duration). Further activations do not lengthen it; after it a **pause** (5 minutes) during which no new pre-alarm starts. A switch or an MP3 player sounds no longer than the alarm duration, so with one of them marked for the pre-alarm its duration may not be longer than that.
+- **What ends it:** disarming, and "silence siren". An alarm takes the outputs over with its own times.
+- **The dashboard** shows a running pre-alarm in the alarm's place with the sensor and until when; the log has "Pre-alarm", "The pre-alarm is over" and, with escalation, "The pre-alarm becomes an alarm". The datapoint `PREALARM` of the area's device is true meanwhile, for a [message](#notifications).
+- Door, window and motion sensors inside keep raising the ordinary burglar alarm at full protection; the pre-alarm is beside it, not instead of it.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/en/prealarm-dark.png"><img alt="A pre-alarm on the dashboard" src="../screenshots/en/prealarm.png"></picture>
+
+**Escalation** (off by default): with **Becomes an alarm with siren** on, two different outdoor sensors within the **window** (2 minutes), or one sensor that stays active for the time given (3 minutes; 0: never), raise an ordinary burglar alarm with siren. Coming home with escalation on, disarm before you walk past two cameras - with a key fob or a keypad at the door, or on the phone.
+
+### <a id="webhooks"></a>Cameras (webhooks)
+
+Many cameras and video recorders can call an address when they see somebody: Reolink, UniFi Protect (its alarm manager), Synology Surveillance Station (action rules) and others. Frigate has no such call of its own; it sends its events over MQTT, and a flow (Node-RED, for example) calls the address. **Add a camera (webhook)** on the sensors page makes a sensor for one camera with an address of its own:
+
+`https://<your system>/hooks/alarm/<token>`
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/en/camera-dark.png"><img alt="A camera's webhook sensor" src="../screenshots/en/camera.png"></picture>
+
+- **The address is outside the system's login**, because a camera cannot log in. **The token is the key:** 40 random characters, made in your browser; whoever knows the address can report motion at this sensor - a pre-alarm while the area is armed at full protection, with escalation perhaps an alarm, nothing else. Treat it like a password, and give it to the camera only.
+- **New token** makes another one; the old address stops working once the sensor is saved, and the camera needs the new one.
+- **Only from these addresses:** a list of addresses and ranges (`192.168.1.20`, `192.168.30.0/24`, IPv6 as well) the camera calls from. A call from another address is refused (403) and noted in the service's log. It is worth setting: the address then works for that camera only, even if the token became known. The address is the one the system's web server saw.
+- Any call means "motion now": GET, POST or PUT, with whatever content the camera sends. A call counts as motion for a minute; calls in that minute keep it active, and more than one call a second is answered but not counted again. Calls and refusals are noted in the service's log, the same line at most once a minute.
+- Only an administrator sees the token on the page; it stands in the area's file.
 
 ## <a id="controls"></a>Control devices
 
@@ -199,6 +270,7 @@ An area is the device `area-<key>` of the type `ALARM-AREA` (the key is the one 
 | `READY` | yes/no | read | nothing keeps the area from arming at full protection |
 | `OPEN_SENSORS` | number | read | how many sensors keep it from that |
 | `DELAY` | seconds | read | the length of the exit or entry delay that is running, 0 when none is: it changes at the start and at the end of a delay, not in between |
+| `PREALARM` | yes/no | read | a [pre-alarm](#prealarm) is running: its outputs are on |
 | `SILENCE` | action | write | silence the siren |
 | `ACKNOWLEDGE` | action | write | acknowledge the alarm |
 | `PANIC` | action | write | raise a panic alarm |
@@ -230,6 +302,7 @@ The alarm system sends no messages itself. The addon **Notify** does - by Pushov
 | a panic alarm only | `ALARM_KIND` | is equal to 3 (1 intrusion, 2 tamper, 4 hazard) | high | yes |
 | armed or disarmed | `STATE` | is equal to 3 (full protection), 2 (perimeter) or 0 (disarmed) | normal | no |
 | a window left open | `READY` | is false, for longer than a time you choose | normal | yes |
+| a pre-alarm: somebody outside while nobody is home | `PREALARM` | is true | normal | yes |
 
 In Notify: a new rule of the kind "datapoint", the interface **Alarm**, the device `area-<key>` with its channel 1, the datapoint and the condition from the table, and the channels the message goes to. For an alarm let the rule ignore the quiet hours.
 

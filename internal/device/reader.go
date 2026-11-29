@@ -166,6 +166,10 @@ func (r *Reader) wants() wanted {
 	}
 	for _, a := range areas {
 		for i := range a.Sensors {
+			// (a webhook is no datapoint of the system: it is called, not read)
+			if a.Sensors[i].IsWebhook() {
+				continue
+			}
 			dp := a.Sensors[i].Datapoint
 			p := point{dp.Interface, dp.Address, dp.Param}
 			if !seenP[p] {

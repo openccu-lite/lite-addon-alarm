@@ -91,6 +91,10 @@ func (w *World) Sensor(datapoint string, value any) {
 // again by Replay.
 func (w *World) Press(datapoint string) { w.Engine.Control(datapoint) }
 
+// Hook gives a call of a webhook sensor. A call is an event, not a value: it is not given
+// again by Replay.
+func (w *World) Hook(datapoint string) { w.Engine.Hook(datapoint) }
+
 // Supervision gives a device's report and remembers it for Replay.
 func (w *World) Supervision(device string, c engine.Condition, on bool) {
 	k := condKey{device, c}
@@ -135,10 +139,15 @@ const (
 	SilentKey  = "HmIP-RF/000A0000000006:2/PRESS_LONG"
 	TamperLoop = "BidCos-RF/OEQ0000007:1/STATE"
 	Safe       = "HmIP-RF/000A0000000008:1/STATE"
-	Siren      = "HmIP-RF/000B0000000001:3"
-	Lamp       = "HmIP-RF/000B0000000002:4"
-	Relay      = "BidCos-RF/OEQ0000003:1"
-	Strobe     = "HmIP-RF/000B0000000004:3"
+	// the outdoor sensors: a motion detector in the garden, and a camera that calls a webhook
+	Garden = "HmIP-RF/000A0000000009:1/MOTION"
+	Camera = "Webhook/kamera-einfahrt:1/MOTION"
+	Siren  = "HmIP-RF/000B0000000001:3"
+	Lamp   = "HmIP-RF/000B0000000002:4"
+	Relay  = "BidCos-RF/OEQ0000003:1"
+	Strobe = "HmIP-RF/000B0000000004:3"
+	// an MP3 player (HmIP-MP3P), its first sound channel
+	Player = "HmIP-RF/000B0000000005:2"
 
 	// the control devices: the four keys of a key fob, and the first code of a keypad
 	KeyFull      = "HmIP-RF/000E0000000001:1/PRESS_SHORT"
@@ -162,8 +171,13 @@ func ref(s string) model.Ref {
 	return r
 }
 
-// House is the fixture area "haus": one sensor of every kind and with every switch, one output
-// of every type, a key fob with a key for every action and a keypad's first code. Exit delay 30 s at full protection and none at perimeter, entry delay 30 s,
+// CameraToken is the secret of the fixture's webhook sensor.
+const CameraToken = "0123456789abcdefghijklmnopqrstuvwxyzABCDEF"
+
+// House is the fixture area "haus": one sensor of every kind and with every switch - two of
+// them outdoors, a motion detector and a camera's webhook -, one output of every type (the
+// lamp in the hall is on at a pre-alarm too), a key fob with a key for every action and a
+// keypad's first code. Exit delay 30 s at full protection and none at perimeter, entry delay 30 s,
 // alarm duration 180 s, light duration 60 min, three alarms per arming.
 func House() *model.Area {
 	a := model.NewArea("haus", "Haus")
@@ -178,14 +192,18 @@ func House() *model.Area {
 		{Datapoint: ref(SilentKey), Name: "Stiller Taster", Kind: model.KindPanic, Silent: true},
 		{Datapoint: ref(TamperLoop), Name: "Sabotagelinie", Kind: model.KindTamper, Levels: both},
 		{Datapoint: ref(Safe), Name: "Tresor", Kind: model.KindDoor, Always: true},
+		{Datapoint: ref(Garden), Name: "Bewegung Garten", Kind: model.KindOutdoor},
+		{Datapoint: ref(Camera), Name: "Kamera Einfahrt", Kind: model.KindOutdoor, Token: CameraToken},
 	}
 	all := []model.AlarmKind{model.AlarmIntrusion, model.AlarmTamper, model.AlarmPanic, model.AlarmHazard}
 	a.Outputs = []model.Output{
 		{Channel: Siren, Name: "Sirene Flur", Type: model.OutputSiren, On: all, Confirm: true,
 			Values: map[string]any{"ACOUSTIC_ALARM_SELECTION": "FREQUENCY_RISING"}},
-		{Channel: Lamp, Name: "Licht Flur", Type: model.OutputLight, On: all},
+		{Channel: Lamp, Name: "Licht Flur", Type: model.OutputLight, On: all, Prealarm: true},
 		{Channel: Relay, Name: "Außensirene", Type: model.OutputSwitch, On: []model.AlarmKind{model.AlarmIntrusion, model.AlarmHazard}},
 		{Channel: Strobe, Name: "Blitzleuchte", Type: model.OutputSiren, On: []model.AlarmKind{model.AlarmIntrusion, model.AlarmPanic}, NotWhenSilent: true},
+		{Channel: Player, Name: "Ansage Flur", Type: model.OutputPlayer, On: []model.AlarmKind{model.AlarmIntrusion, model.AlarmPanic},
+			Values: map[string]any{model.PlayerSound: 3.0, model.PlayerVolume: 0.6}},
 	}
 	a.Controls = []model.Control{
 		{Datapoint: ref(KeyFull), Name: "Schlüsselbund Vollschutz", Action: model.ActionArmFull},
@@ -202,9 +220,11 @@ func House() *model.Area {
 }
 
 // Quiet gives every sensor of the area its inactive value, as after the device layer read
-// them at a start with everything closed.
+// them at a start with everything closed. (A webhook has no value.)
 func (w *World) Quiet(a *model.Area) {
 	for i := range a.Sensors {
-		w.Sensor(a.Sensors[i].Datapoint.String(), false)
+		if !a.Sensors[i].IsWebhook() {
+			w.Sensor(a.Sensors[i].Datapoint.String(), false)
+		}
 	}
 }

@@ -121,7 +121,7 @@ test('the page says how an alarm becomes a message, with and without the addon t
     await expect(page.getByTestId('notify-device-werkstatt')).toHaveText('area-werkstatt:1');
     await expect(page.getByTestId('notify-rule-alarm')).toContainText('ALARM_SENSOR');
     await expect(page.getByTestId('notify-rule-full')).toContainText('is equal to 3');
-    await expect(page.getByTestId('notify-rules').locator('tbody tr')).toHaveCount(7);
+    await expect(page.getByTestId('notify-rules').locator('tbody tr')).toHaveCount(8);
     // nothing reaches out of the window, at a phone's width either
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
     await fetch(`${base}api/v1/areas/werkstatt`, {method: 'DELETE', headers: {'X-CCU-Addon-Request': '1'}});

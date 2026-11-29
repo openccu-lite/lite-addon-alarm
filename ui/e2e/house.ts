@@ -14,6 +14,9 @@ export const SMOKE = 'HmIP-RF/000A0000000005:1/SMOKE_DETECTOR_ALARM_STATUS';
 export const GARAGE_DOOR = 'HmIP-RF/000A0000000008:1/STATE';
 export const SIREN = 'HmIP-RF/000B0000000001:3';
 export const LAMP = 'HmIP-RF/000B0000000002:3';
+// outdoors: the garden's motion detector; and an MP3 player's first sound channel
+export const GARDEN = 'HmIP-RF/000A0000000013:1/MOTION';
+export const PLAYER = 'HmIP-RF/000B0000000005:2';
 // the control devices of the house: a remote with four keys, a keypad, a classic wall button
 export const REMOTE = 'HmIP-RF/000A0000000010';
 export const KEYPAD = 'HmIP-RF/000A0000000011';
@@ -66,7 +69,7 @@ export async function overview(base = BASE) {
 export async function quiet() {
     await dev('interface', {name: 'HmIP-RF', running: true});
     await dev('fail', {channel: SIREN, fault: ''});
-    for (const [dp, v] of [[DOOR, 0], [WINDOW, 0], [MOTION, false], [SMOKE, 0], [GARAGE_DOOR, 0], ['HmIP-RF/000A0000000002:0/LOW_BAT', false], ['HmIP-RF/000A0000000003:0/UNREACH', false], ['HmIP-RF/000A0000000001:0/SABOTAGE', false]] as const) {
+    for (const [dp, v] of [[DOOR, 0], [WINDOW, 0], [MOTION, false], [SMOKE, 0], [GARAGE_DOOR, 0], [GARDEN, false], ['HmIP-RF/000A0000000002:0/LOW_BAT', false], ['HmIP-RF/000A0000000003:0/UNREACH', false], ['HmIP-RF/000A0000000001:0/SABOTAGE', false]] as const) {
         await report(dp, v);
     }
     for (const key of ['haus', 'garage']) {
@@ -127,11 +130,14 @@ export async function level(page: Page, value: 'read' | 'operate' | 'administer'
 
 export const isPhone = (project: string) => project.startsWith('phone');
 
+/** The pre-alarm's settings of the seed's areas: the defaults. */
+export const PREALARM = {duration: 300, cooldown: 300, escalate: false, window: 120, sustain: 180};
+
 /** The areas' files as e2e/seed has them: what a spec that changes them puts back. */
 export const SEED: Record<string, Record<string, unknown>> = {
     haus: {
         key: 'haus', name: 'Haus', exit_delay: {perimeter: 0, full: 4}, entry_delay: 4, alarm_duration: 20, light_duration: 60, alarms_per_arming: 3,
-        silent: false, unreachable_is_alarm: false, rpc_may_arm: false, controls_may_bypass: false,
+        silent: false, unreachable_is_alarm: false, rpc_may_arm: false, controls_may_bypass: false, prealarm: PREALARM,
         sensors: [
             {datapoint: DOOR, name: 'Haustür', kind: 'door', levels: ['perimeter', 'full'], entry_delay: true, always: false, may_be_open: false, silent: false, active: ['OPEN']},
             {datapoint: WINDOW, name: 'Fenster Küche', kind: 'window', levels: ['perimeter', 'full'], entry_delay: false, always: false, may_be_open: false, silent: false, active: ['OPEN']},
@@ -139,14 +145,14 @@ export const SEED: Record<string, Record<string, unknown>> = {
             {datapoint: SMOKE, name: 'Rauchmelder Flur', kind: 'hazard', levels: [], entry_delay: false, always: false, may_be_open: false, silent: false, active: ['PRIMARY_ALARM', 'SECONDARY_ALARM']},
         ],
         outputs: [
-            {channel: SIREN, name: 'Sirene Flur', type: 'siren', on: ['intrusion', 'tamper', 'panic', 'hazard'], not_when_silent: false, confirm: true, values: {}},
-            {channel: LAMP, name: 'Flurlicht', type: 'light', on: ['intrusion', 'panic'], not_when_silent: false, confirm: false, values: {}},
+            {channel: SIREN, name: 'Sirene Flur', type: 'siren', on: ['intrusion', 'tamper', 'panic', 'hazard'], not_when_silent: false, confirm: true, prealarm: false, values: {}},
+            {channel: LAMP, name: 'Flurlicht', type: 'light', on: ['intrusion', 'panic'], not_when_silent: false, confirm: false, prealarm: false, values: {}},
         ],
         controls: [],
     },
     garage: {
         key: 'garage', name: 'Garage', exit_delay: {perimeter: 0, full: 0}, entry_delay: 0, alarm_duration: 20, light_duration: 60, alarms_per_arming: 3,
-        silent: false, unreachable_is_alarm: false, rpc_may_arm: false, controls_may_bypass: false,
+        silent: false, unreachable_is_alarm: false, rpc_may_arm: false, controls_may_bypass: false, prealarm: PREALARM,
         sensors: [{datapoint: GARAGE_DOOR, name: 'Garagentor', kind: 'door', levels: ['perimeter', 'full'], entry_delay: false, always: false, may_be_open: false, silent: false, active: ['OPEN']}],
         outputs: [],
         controls: [],

@@ -42,6 +42,7 @@
             <div class="alm-empty-icon"><Icon name="full" size={56} /></div>
             <h2>{t('No area is set up yet')}</h2>
             <p>{t('An area is a part of the house that is armed and disarmed as one: its sensors, its sirens and lights, its delays.')}</p>
+            <p class="alm-empty-howto">{t('New to it? The first steps: an area, its sensors, a message as the alarm.')} <HelpLink topic="howto" /></p>
             {#if overview.rights === 'admin'}
                 <a class="hmm-button alm-primary alm-empty-button" href="#/areas" data-testid="setup">{t('Set up an area')}</a>
             {/if}

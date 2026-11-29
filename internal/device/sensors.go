@@ -95,7 +95,7 @@ func Propose(channelType string, ch Channel) []Proposal {
 			pr.Levels = []model.Level{model.LevelPerimeter, model.LevelFull}
 		case model.KindMotion:
 			pr.Levels = []model.Level{model.LevelFull}
-		case model.KindHazard, model.KindPanic:
+		case model.KindHazard, model.KindPanic, model.KindOutdoor:
 		}
 		if p.Type == "ENUM" {
 			for _, name := range c.active {

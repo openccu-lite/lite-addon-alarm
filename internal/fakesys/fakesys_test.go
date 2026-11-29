@@ -345,3 +345,44 @@ func TestDevicesAndNames(t *testing.T) {
 		t.Fatalf("the handler: %d %s", rec.Code, rec.Body)
 	}
 }
+
+// The MP3 player plays its file for the duration and is quiet at a volume of 0; endless
+// repetitions and a duration of 0 are noted as the faults they would be.
+func TestPlayer(t *testing.T) {
+	clk, s, lite := newFake(t)
+	s.Add("HmIP-MP3P", "MP31")
+	const mp3 = "HmIP-RF/MP31:2"
+	play := map[string]any{"SOUNDFILE": 3, "LEVEL": litesource.Double(0.5), "REPETITIONS": 14, "DURATION_UNIT": 0, "DURATION_VALUE": 20}
+	if err := put(t, lite, mp3, play); err != nil {
+		t.Fatal(err)
+	}
+	if d := s.Doing(mp3); d.Acoustic != "SOUNDFILE_003" || d.Forever || !d.Until.Equal(t0.Add(20*time.Second)) {
+		t.Fatalf("the player does %+v", d)
+	}
+	clk.Advance(20 * time.Second)
+	if d := s.Doing(mp3); d.Acoustic != "" {
+		t.Fatalf("after its duration: %+v", d)
+	}
+	if err := put(t, lite, mp3, map[string]any{"LEVEL": litesource.Double(0.5), "DURATION_UNIT": 0, "DURATION_VALUE": 20}); err != nil || s.Doing(mp3).Acoustic != "SOUNDFILE" {
+		t.Fatalf("without a file: %+v %v", s.Doing(mp3), err)
+	}
+	if err := put(t, lite, mp3, map[string]any{"LEVEL": litesource.Double(0), "DURATION_UNIT": 0, "DURATION_VALUE": 1}); err != nil || s.Doing(mp3).Acoustic != "" {
+		t.Fatalf("the stop: %+v %v", s.Doing(mp3), err)
+	}
+	if len(s.Unlimited()) != 0 {
+		t.Fatal("unlimited")
+	}
+	if err := put(t, lite, mp3, map[string]any{"LEVEL": litesource.Double(0.5)}); err == nil {
+		t.Error("a volume alone")
+	}
+	if err := put(t, lite, mp3, map[string]any{"LEVEL": litesource.Double(0.5), "DURATION_UNIT": 0, "DURATION_VALUE": 0}); err == nil {
+		t.Error("a duration of 0")
+	}
+	endless := map[string]any{"SOUNDFILE": 3, "LEVEL": litesource.Double(0.5), "REPETITIONS": 15, "DURATION_UNIT": 0, "DURATION_VALUE": 20}
+	if err := put(t, lite, mp3, endless); err != nil || !s.Doing(mp3).Forever {
+		t.Fatalf("endless: %+v %v", s.Doing(mp3), err)
+	}
+	if u := s.Unlimited(); len(u) != 2 {
+		t.Errorf("the account of writes without a limit: %v", u)
+	}
+}

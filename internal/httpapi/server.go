@@ -83,6 +83,12 @@ type Options struct {
 	Lister Lister
 	// Now is the time (time.Now when nil).
 	Now func() time.Time
+	// HookPath is where the webhook sensors are called: "<HookPath><token>", outside BasePath
+	// and outside the session check - a camera cannot log in, the token is its credential.
+	// Empty: no webhooks are taken.
+	HookPath string
+	// Log takes what the service's log should say (nil: nothing).
+	Log func(format string, args ...any)
 	// Notify says whether the addon that sends messages (lite-addon-notify) is installed on
 	// this system (nil: it is not); the page then says how the areas' datapoints become
 	// messages there.
@@ -108,8 +114,10 @@ type server struct {
 	mu    sync.Mutex
 	areas map[string]*model.Area
 
-	names nameCache
-	logs  logCache
+	names   nameCache
+	logs    logCache
+	hooks   hookLimit
+	hookLog hookLog
 }
 
 // hub counts what happened: a page that has seen a number waits for the next.
@@ -212,6 +220,9 @@ func build(o Options) (http.Handler, *server) {
 	}
 	root := http.NewServeMux()
 	root.Handle(o.BasePath+"/", guard(h))
+	if o.HookPath != "" && o.Engine != nil {
+		root.Handle(o.HookPath+"{token}", guard(http.HandlerFunc(s.hook)))
+	}
 	return root, s
 }
 
@@ -342,6 +353,8 @@ type Overview struct {
 	Rights   string `json:"rights"`
 	User     string `json:"user"`
 	MaxAreas int    `json:"max_areas"`
+	// HookPath is the path of the webhook sensors on this system; a sensor's token follows it.
+	HookPath string `json:"hook_path"`
 	// Notify: the addon that sends messages is installed.
 	Notify   bool       `json:"notify"`
 	Areas    []AreaView `json:"areas"`
@@ -365,14 +378,14 @@ func (s *server) overview(w http.ResponseWriter, r *http.Request) {
 		rev = s.hub.wait(r.Context(), seen, d)
 	}
 	out := Overview{Rev: rev, Now: s.o.Now().UTC(), Version: s.o.Version, Rights: rightsOf(r), User: userOf(r),
-		MaxAreas: model.MaxAreas, Areas: []AreaView{}, BadFiles: append([]BadFile{}, s.o.Bad...)}
+		MaxAreas: model.MaxAreas, HookPath: s.o.HookPath, Areas: []AreaView{}, BadFiles: append([]BadFile{}, s.o.Bad...)}
 	if s.o.Notify != nil {
 		out.Notify = s.o.Notify()
 	}
 	names := s.names.get(r.Context(), s.o.Lister, s.o.Now())
 	for _, v := range s.o.Engine.Views() {
 		if cfg := s.config(v.Key); cfg != nil {
-			out.Areas = append(out.Areas, areaView(v, cfg, names))
+			out.Areas = append(out.Areas, areaView(v, cfg, names, out.Rights == RightsAdmin))
 		}
 	}
 	out.Log = s.logs.newest(rev, func() []LogEntry { return s.entries("", OverviewLog) })

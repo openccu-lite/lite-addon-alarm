@@ -62,7 +62,7 @@ func newRig(t *testing.T, change func(*Options), areas ...*model.Area) *rig {
 	}
 	r.sys = fakesys.New(r.w.Clock)
 	t.Cleanup(r.sys.Close)
-	for typ, addr := range map[string]string{"HMIP-SWDO": "000C0000000001", "HmIP-ASIR": "000C0000000002", "HMIP-PSM": "000C0000000003", "HMW-LC-Sw2-DR": "PEQ0000001", "HmIP-BDT": "000C0000000004", "HmIP-KRCA": "000C0000000005", "HmIP-WKP": "000C0000000006", "HM-PB-2-WM55-2": "OEQ0000011"} {
+	for typ, addr := range map[string]string{"HMIP-SWDO": "000C0000000001", "HmIP-ASIR": "000C0000000002", "HMIP-PSM": "000C0000000003", "HMW-LC-Sw2-DR": "PEQ0000001", "HmIP-BDT": "000C0000000004", "HmIP-KRCA": "000C0000000005", "HmIP-WKP": "000C0000000006", "HM-PB-2-WM55-2": "OEQ0000011", "HmIP-MP3P": "000C0000000007"} {
 		r.sys.Add(typ, addr)
 	}
 	r.sys.Name("HmIP-RF/000C0000000001", "Kontakt Terrasse")
@@ -178,9 +178,9 @@ func TestOverviewAndRights(t *testing.T) {
 		t.Fatalf("overview: %+v", o)
 	}
 	a := o.Areas[0]
-	if a.Key != haus || a.Status != "DISARMED" || a.Level != "" || a.Deadline != nil || a.Alarm != nil || len(a.Sensors) != 9 || len(a.Outputs) != 4 ||
+	if a.Key != haus || a.Status != "DISARMED" || a.Level != "" || a.Deadline != nil || a.Alarm != nil || len(a.Sensors) != 11 || len(a.Outputs) != 5 ||
 		len(a.Blockers["full"]) != 0 || a.Config.Name != "Haus" || a.Config.ExitDelay.Full != 30 || a.Config.AlarmDuration != 180 || a.Config.LightDuration != 3600 ||
-		len(a.Config.Sensors) != 9 || a.Config.Sensors[4].Active[2] != "PRIMARY_ALARM" || a.Config.Outputs[0].Values["ACOUSTIC_ALARM_SELECTION"] != "FREQUENCY_RISING" {
+		len(a.Config.Sensors) != 11 || a.Config.Sensors[4].Active[2] != "PRIMARY_ALARM" || a.Config.Outputs[0].Values["ACOUSTIC_ALARM_SELECTION"] != "FREQUENCY_RISING" {
 		t.Fatalf("area: %+v", a)
 	}
 	if len(o.Log) != 1 || o.Log[0].Area != haus || o.Log[0].AreaName != "Haus" || o.Log[0].Event != engine.LogResumed {
@@ -491,10 +491,10 @@ func TestAreas(t *testing.T) {
 	if p := a.body["problems"].([]any); len(p) != 1 || p[0].(map[string]any)["sensor"] != contact+"/STATE" || !strings.Contains(p[0].(map[string]any)["error"].(string), "AUF") {
 		t.Fatalf("problems: %s", a.raw)
 	}
-	if v := r.area(haus); len(v.Sensors) != 9 {
+	if v := r.area(haus); len(v.Sensors) != 11 {
 		t.Fatal("a refused save changed the area")
 	}
-	house.Sensors[9].Active = []any{"OPEN"}
+	house.Sensors[11].Active = []any{"OPEN"}
 	// an output that cannot be switched on for a time is refused at its channel
 	all := []model.AlarmKind{model.AlarmIntrusion}
 	house.Outputs = append(house.Outputs, model.Output{Channel: wired, Type: model.OutputSwitch, On: all})
@@ -502,11 +502,11 @@ func TestAreas(t *testing.T) {
 	if p := a.body["problems"].([]any); len(p) != 1 || p[0].(map[string]any)["output"] != wired {
 		t.Fatalf("problems: %s", a.raw)
 	}
-	house.Outputs[4] = model.Output{Channel: siren, Name: "Sirene Garten", Type: model.OutputSiren, On: all, Values: map[string]any{"ACOUSTIC_ALARM_SELECTION": "FREQUENCY_FALLING"}}
+	house.Outputs[5] = model.Output{Channel: siren, Name: "Sirene Garten", Type: model.OutputSiren, On: all, Values: map[string]any{"ACOUSTIC_ALARM_SELECTION": "FREQUENCY_FALLING"}}
 	r.want(r.do("PUT", "/api/v1/areas/haus", body(house)), 200, "")
 	v := r.area(haus)
-	if len(v.Sensors) != 10 || len(v.Outputs) != 5 || v.Sensors[9].SystemName != "Terrassentür" || v.Outputs[4].SystemName != "Sirene Garten" || v.Outputs[4].Label != "Sirene Garten" {
-		t.Fatalf("after the save: %+v %+v", v.Sensors[9], v.Outputs[4])
+	if len(v.Sensors) != 12 || len(v.Outputs) != 6 || v.Sensors[11].SystemName != "Terrassentür" || v.Outputs[5].SystemName != "Sirene Garten" || v.Outputs[5].Label != "Sirene Garten" {
+		t.Fatalf("after the save: %+v %+v", v.Sensors[11], v.Outputs[5])
 	}
 	// the engine commands the new output at once: its stop (the layer knows the output's type by then)
 	stopped := false
@@ -625,6 +625,13 @@ func TestDevices(t *testing.T) {
 	if o := byAddr[wired]["output"].(map[string]any); len(o["types"].([]any)) != 0 || o["reason"] != ReasonNoOnTime {
 		t.Fatalf("the wired switch: %v", o)
 	}
+	// an MP3 player: its sound channel is a player with its list of files; its light ring has no on-time
+	if o := byAddr["HmIP-RF/000C0000000007:2"]["output"].(map[string]any); len(o["types"].([]any)) != 1 || o["types"].([]any)[0] != "player" || o["sounds"] != 256.0 {
+		t.Fatalf("the player: %v", o)
+	}
+	if o := byAddr["HmIP-RF/000C0000000007:6"]["output"].(map[string]any); len(o["types"].([]any)) != 0 || o["reason"] != ReasonNoOnTime {
+		t.Fatalf("the light ring: %v", o)
+	}
 	// a key is a panic sensor, by its long press first; a maintenance channel is nothing
 	if k := byAddr["HmIP-RF/000C0000000005:1"]["sensors"].([]any); len(k) != 2 || k[0].(map[string]any)["datapoint"] != "PRESS_LONG" || len(k[0].(map[string]any)["levels"].([]any)) != 0 {
 		t.Fatalf("the key: %v", k)
@@ -648,7 +655,7 @@ func TestDevices(t *testing.T) {
 	r.sys.Break(true)
 	r.want(r.do("GET", "/api/v1/devices", nil), 503, "system-unreachable")
 	// the names are kept for a minute: a system that stopped answering is not asked for each overview
-	if v := r.area(haus); len(v.Sensors) != 9 {
+	if v := r.area(haus); len(v.Sensors) != 11 {
 		t.Fatal("no overview without the system")
 	}
 	// without a system at all
@@ -780,7 +787,15 @@ func TestWire(t *testing.T) {
 	if p := changed(a, b); len(p.Sensors) != 1 || len(p.Outputs) != 1 || p.Sensors[0].Datapoint.String() != harness.Window || p.Outputs[0].Channel != harness.Lamp {
 		t.Fatalf("a switch: %+v", p)
 	}
-	if p := changed(nil, b); len(p.Sensors) != 9 || len(p.Outputs) != 4 || len(p.Controls) != 6 {
+	// an area sent without its pre-alarm settings (a client of before them) gets the defaults
+	var bare AreaJSON
+	if err := json.Unmarshal([]byte(`{"name":"N","exit_delay":{"perimeter":0,"full":30},"entry_delay":30,"alarm_duration":180,"light_duration":3600,"alarms_per_arming":3}`), &bare); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := bare.toArea("n"); err != nil || n.Prealarm != model.NewArea("n", "N").Prealarm || n.Check() != nil {
+		t.Fatalf("without pre-alarm settings: %+v %v", n, err)
+	}
+	if p := changed(nil, b); len(p.Sensors) != 11 || len(p.Outputs) != 5 || len(p.Controls) != 6 {
 		t.Fatalf("a new area: %+v", p)
 	}
 	// a control device: only one that is new is asked about - what its press does is not the

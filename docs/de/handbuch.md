@@ -22,6 +22,45 @@ Das Einrichten braucht vier Schritte:
 - **Funk lässt sich stören.** Ein Melder, der nicht erreichbar ist, steht als Hinweis da und kann als Alarm zählen, wenn Sie das für den Bereich so wählen.
 - **Die Zeit der Sirene wählen Sie,** zwischen 20 Sekunden und 10 Minuten. Üblich sind drei Minuten; Ihre Nachbarn und die Regeln Ihres Ortes entscheiden, was richtig ist.
 
+## <a id="howto"></a>Die ersten Schritte
+
+Ein Haus mit Bewegungsmeldern drinnen und in der Garage, Kontakten an Haustür, Fenstern und
+Garagentor, einem Bewegungsmelder draußen – und als Alarm zunächst eine Nachricht aufs Telefon statt
+einer Sirene. Jeder Schritt nennt den Abschnitt mit den Einzelheiten.
+
+1. **Ein Bereich.** Unter **Bereiche**, **Neuer Bereich**: „Haus“. Die Zeiten können bleiben, wie
+   sie sind (Ausgangsverzögerung 30 Sekunden im Vollschutz, Eingangsverzögerung 30 Sekunden). Wird
+   die Garage für sich scharf geschaltet, ein zweiter Bereich „Garage“ – sonst kommen die Melder der
+   Garage in „Haus“. Siehe [Bereiche](#areas).
+2. **Bewegungsmelder drinnen.** Unter **Melder**, **Melder hinzufügen**, den Melder aus der Liste
+   Ihrer Geräte wählen. Vorgeschlagen wird die Art **Bewegung** nur im **Vollschutz**: ein
+   Bewegungsmelder ist für die Zeit, in der niemand zu Hause ist. Ebenso der Melder der Garage, in
+   ihrem Bereich. Siehe [Melder](#sensors).
+3. **Tür- und Fensterkontakte.** Die Kontakte der Fenster und des Garagentors hinzufügen: Art
+   **Fenster** oder **Tür**, überwacht im **Hüllschutz** und **Vollschutz**. Bei der Haustür, durch
+   die Sie hereinkommen, zusätzlich **Mit Eingangsverzögerung**: ihr Öffnen startet die
+   Eingangsverzögerung, Zeit genug zum Unscharfschalten. Ein Fenster, das gekippt bleiben darf,
+   bekommt **Darf beim Scharfschalten offen sein**.
+4. **Draußen.** Den Bewegungsmelder draußen hinzufügen und die Art **Außen (Voralarm)** wählen.
+   Solange das Haus im Vollschutz scharf ist, schaltet er die Signalgeber mit „bei Voralarm“ ein –
+   ein Licht drinnen, später vielleicht eine Ansage. Eine Kamera, die eine Adresse aufruft, kommt
+   mit **Kamera (Webhook) hinzufügen** dazu. Siehe [Der Voralarm](#prealarm).
+5. **Eine Nachricht als Alarm.** Noch keine Sirene: das Addon **Notify** installieren, dann zeigt
+   die Seite Bereiche die Regeln, die dort anzulegen sind – für den Anfang „ein Alarm, mit dem
+   Melder, der ihn auslöste“ (`ALARM_SENSOR`) und, für draußen, „ein Voralarm“ (`PREALARM`). In
+   Notify jede als Datenpunkt-Regel für das Gerät `area-haus` der Schnittstelle **Alarm** anlegen.
+   Siehe [Benachrichtigungen](#notifications).
+6. **Ausprobieren.** Unter **Melder** durch das Haus gehen: jede Tür und jedes Fenster öffnen, an
+   jedem Melder vorbeigehen und **Letzte Auslösung** beobachten (der Gehtest). Dann in der Übersicht
+   **Vollschutz** scharf schalten, die Ausgangsverzögerung abwarten, die Haustür öffnen und die
+   Eingangsverzögerung ablaufen lassen: der Alarm, und die Nachricht auf dem Telefon. **Unscharf**
+   schalten, dann den Alarmspeicher **bestätigen**.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/notify-dark.png"><img alt="Die Regeln für Notify auf der Seite Bereiche" src="../screenshots/de/notify.png"></picture>
+
+Eine Sirene, ein Licht oder ein MP3-Player kommt unter **Signalgeber** dazu, wenn Sie einen möchten;
+**Testen** probiert ihn fünf Sekunden lang aus.
+
 ## <a id="dashboard"></a>Die Übersicht
 
 Jeder Bereich ist eine Tafel: der Zustand in großer Schrift mit seiner Farbe und seinem Bild, die Bereitschaft, der Platz des Alarms und drei Tasten, die immer an ihrer Stelle sind. Neben den Bereichen stehen die Hinweise und die neuesten Einträge des Alarmprotokolls. Auf einer Tafel bewegt sich nichts und nichts ändert seine Größe, wenn der Zustand wechselt: sie liest sich auf einem Wandtablet wie auf einem Telefon mit einem Blick.
@@ -120,6 +159,7 @@ Sabotagekontakt, Erreichbarkeit und Batterie jedes Geräts, das in einem Bereich
 | Sabotage | einen Sabotagealarm | in beiden Stufen |
 | Gefahr (Rauch, Wasser) | einen Gefahrenalarm, der immer tönt | immer, scharf oder nicht |
 | Panik | einen Panikalarm | immer, scharf oder nicht |
+| Außen (Voralarm) | einen [Voralarm](#prealarm); einen Alarm nur, wo der Bereich eskaliert | solange der Bereich im Vollschutz scharf ist |
 
 ### <a id="sensor-switches"></a>Optionen
 
@@ -144,12 +184,47 @@ Was bei einem Alarm tönt und leuchtet: Sirenen (HmIP-ASIR und ihre Verwandten: 
 | Sirene | tönt für die Alarmdauer; ihr Licht bleibt an, bis unscharf geschaltet wird, höchstens für die Lichtdauer |
 | Licht | an, bis unscharf geschaltet wird, höchstens für die Lichtdauer |
 | Schalter | an für die Alarmdauer, wie eine Sirene: nie bei stillem Alarm |
+| MP3-Player | spielt seine Klangdatei für die Alarmdauer oder seine eigene kürzere Dauer: nie bei stillem Alarm |
 
-Je Signalgeber wählen Sie die Arten von Alarm, auf die er reagiert, bei einer Sirene ihren Ton und ihr Lichtsignal und ob sie ihre eigenen kurzen Bestätigungstöne beim Scharf- und Unscharfschalten und während der Verzögerungen spielt, bei einem Dimmer seine Helligkeit, und ob er bei stillem Alarm dunkel bleibt.
+Je Signalgeber wählen Sie die Arten von Alarm, auf die er reagiert, ob er auch bei einem [Voralarm](#prealarm) an ist, bei einer Sirene ihren Ton und ihr Lichtsignal und ob sie ihre eigenen kurzen Bestätigungstöne beim Scharf- und Unscharfschalten und während der Verzögerungen spielt, bei einem Dimmer seine Helligkeit, und ob er bei stillem Alarm dunkel bleibt.
+
+### <a id="player"></a>Ein MP3-Player
+
+Der HmIP-MP3P spielt eine Klangdatei von seiner Speicherkarte: einen Sirenenton, einen Gong, eine Ansage („Dieses Haus ist durch eine Alarmanlage gesichert“). Je Player wählen Sie die **Klangdatei** nach ihrer Nummer auf der Karte (1 ist die erste Datei, 0 der eigene Klang des Players), die **Lautstärke** und, wenn Sie möchten, eine eigene **Dauer**, die kürzer ist als die Alarmdauer – so spielt eine Ansage ein- oder ein paarmal statt drei Minuten lang. Ohne sie spielt er für die Alarmdauer.
+
+Er zählt als akustisch, wie ein Schalter: nie bei stillem Alarm, und bei einem Voralarm nur, wo der Voralarm nicht länger ist als die Alarmdauer. Wie jeder Signalgeber wird er mit Zeitbegrenzung eingeschaltet: Klang, Lautstärke und die Dauer in Sekunden gehen in einem Befehl hinaus, und der Klang wird höchstens vierzehnmal wiederholt, nie endlos – so endet er auch, falls der Player am Ende der Dauer nicht aufhören sollte. Sein Stopp ist die Lautstärke 0 für eine Sekunde. Der Leuchtring des Players ist kein Signalgeber.
 
 ### <a id="output-test"></a>Testen
 
 **Testen** schaltet einen Signalgeber für fünf Sekunden ein, mit allem, was er kann – eine Sirene mit Ton und Licht. Es geht nur, solange der Bereich unscharf ist und kein Alarm läuft, und jeder Test ist ein Eintrag im Alarmprotokoll.
+
+## <a id="prealarm"></a>Der Voralarm
+
+Ist niemand zu Hause, ist jemand im Garten oder an der Einfahrt eine Reaktion wert, bevor er drinnen ist: der Voralarm. Solange ein Bereich **im Vollschutz scharf** ist, schalten seine Außenmelder – Bewegungsmelder draußen und Kameras, die einen [Webhook](#webhooks) aufrufen – die Signalgeber ein, die **bei Voralarm** haben: Licht drinnen, einen Gong, eine Ansage auf einem MP3-Player. Eine Sirene tönt bei einem Voralarm nie; eine Sirene, die dafür eingetragen ist, zeigt nur ihr Lichtsignal.
+
+- **Wann er zählt:** nur im Vollschutz, und ab einer Minute nach dem Scharfschalten (oder nach der Ausgangsverzögerung, wenn die länger ist) – wer scharf schaltet, geht an den Außenmeldern vorbei. Im Hüllschutz und unscharf tut ein Außenmelder nichts; die Spalte **Letzte Auslösung** zeigt ihn trotzdem, für den Gehtest.
+- **Wie lange:** die Signalgeber sind für die **Dauer des Voralarms** an (5 Minuten, wenn nichts anderes eingestellt ist, nie länger als die Lichtdauer). Weitere Auslösungen verlängern ihn nicht; danach eine **Pause** (5 Minuten), in der kein neuer Voralarm beginnt. Ein Schalter oder MP3-Player tönt nicht länger als die Alarmdauer; ist einer von ihnen für den Voralarm eingetragen, darf dessen Dauer nicht länger sein.
+- **Was ihn beendet:** Unscharfschalten und „Sirene stummschalten“. Ein Alarm übernimmt die Signalgeber mit seinen eigenen Zeiten.
+- **Die Übersicht** zeigt einen laufenden Voralarm an der Stelle des Alarms mit dem Melder und bis wann; das Protokoll hat „Voralarm“, „Der Voralarm ist vorbei“ und, mit Eskalation, „Der Voralarm wird zum Alarm“. Der Datenpunkt `PREALARM` des Geräts des Bereichs ist währenddessen wahr, für eine [Benachrichtigung](#notifications).
+- Tür-, Fenster- und Bewegungsmelder drinnen lösen im Vollschutz weiter den gewöhnlichen Einbruchalarm aus; der Voralarm steht daneben, nicht an seiner Stelle.
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/prealarm-dark.png"><img alt="Ein Voralarm in der Übersicht" src="../screenshots/de/prealarm.png"></picture>
+
+**Eskalation** (aus, wenn nichts anderes eingestellt ist): mit **Wird zum Alarm mit Sirene** lösen zwei verschiedene Außenmelder innerhalb des **Zeitfensters** (2 Minuten) oder ein Melder, der die angegebene Zeit lang aktiv bleibt (3 Minuten; 0: nie), einen gewöhnlichen Einbruchalarm mit Sirene aus. Kommen Sie mit Eskalation nach Hause, schalten Sie unscharf, bevor Sie an zwei Kameras vorbeigehen – mit Fernbedienung oder Keypad an der Tür, oder auf dem Telefon.
+
+### <a id="webhooks"></a>Kameras (Webhooks)
+
+Viele Kameras und Videorekorder können eine Adresse aufrufen, wenn sie jemanden sehen: Reolink, UniFi Protect (sein Alarm Manager), Synology Surveillance Station (Aktionsregeln) und andere. Frigate hat keinen solchen Aufruf; es sendet seine Ereignisse über MQTT, und ein Flow (etwa in Node-RED) ruft die Adresse auf. **Kamera (Webhook) hinzufügen** auf der Seite der Melder macht einen Melder für eine Kamera mit einer eigenen Adresse:
+
+`https://<Ihr System>/hooks/alarm/<Token>`
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/camera-dark.png"><img alt="Der Webhook-Melder einer Kamera" src="../screenshots/de/camera.png"></picture>
+
+- **Die Adresse liegt außerhalb der Anmeldung des Systems**, denn eine Kamera kann sich nicht anmelden. **Das Token ist der Schlüssel:** 40 zufällige Zeichen, in Ihrem Browser erzeugt; wer die Adresse kennt, kann an diesem Melder Bewegung melden – einen Voralarm, solange der Bereich im Vollschutz scharf ist, mit Eskalation vielleicht einen Alarm, sonst nichts. Behandeln Sie es wie ein Passwort und geben Sie es nur der Kamera.
+- **Neues Token** erzeugt ein anderes; die alte Adresse gilt nicht mehr, sobald der Melder gespeichert ist, und die Kamera braucht die neue.
+- **Nur von diesen Adressen:** eine Liste von Adressen und Adressbereichen (`192.168.1.20`, `192.168.30.0/24`, auch IPv6), von denen die Kamera aufruft. Ein Aufruf von einer anderen Adresse wird abgewiesen (403) und im Log des Dienstes vermerkt. Es lohnt sich: die Adresse gilt dann nur für diese Kamera, auch wenn das Token bekannt würde. Die Adresse ist die, die der Webserver des Systems sah.
+- Jeder Aufruf bedeutet „Bewegung jetzt“: GET, POST oder PUT, mit beliebigem Inhalt, den die Kamera sendet. Ein Aufruf zählt eine Minute lang als Bewegung; Aufrufe in dieser Minute halten ihn aktiv, und mehr als ein Aufruf pro Sekunde wird beantwortet, aber nicht noch einmal gezählt. Aufrufe und Abweisungen werden im Log des Dienstes vermerkt, dieselbe Zeile höchstens einmal pro Minute.
+- Nur ein Administrator sieht das Token auf der Seite; es steht in der Datei des Bereichs.
 
 ## <a id="controls"></a>Bedienteile
 
@@ -199,6 +274,7 @@ Ein Bereich ist das Gerät `area-<Schlüssel>` vom Typ `ALARM-AREA` (der Schlüs
 | `READY` | ja/nein | lesen | nichts hindert den Bereich daran, im Vollschutz scharf zu schalten |
 | `OPEN_SENSORS` | Zahl | lesen | wie viele Melder ihn daran hindern |
 | `DELAY` | Sekunden | lesen | die Länge der laufenden Ausgangs- oder Eingangsverzögerung, 0, wenn keine läuft: er ändert sich am Anfang und am Ende einer Verzögerung, nicht dazwischen |
+| `PREALARM` | ja/nein | lesen | ein [Voralarm](#prealarm) läuft: seine Signalgeber sind an |
 | `SILENCE` | Aktion | schreiben | die Sirene stummschalten |
 | `ACKNOWLEDGE` | Aktion | schreiben | den Alarm bestätigen |
 | `PANIC` | Aktion | schreiben | einen Panikalarm auslösen |
@@ -230,6 +306,7 @@ Die Alarmanlage sendet selbst keine Nachrichten. Das tut das Addon **Notify** �
 | nur einen Panikalarm | `ALARM_KIND` | ist gleich 3 (1 Einbruch, 2 Sabotage, 4 Gefahr) | hoch | ja |
 | scharf oder unscharf geschaltet | `STATE` | ist gleich 3 (Vollschutz), 2 (Hüllschutz) oder 0 (unscharf) | normal | nein |
 | ein Fenster blieb offen | `READY` | ist falsch, länger als eine Zeit Ihrer Wahl | normal | ja |
+| ein Voralarm: jemand draußen, während niemand zu Hause ist | `PREALARM` | ist wahr | normal | ja |
 
 In Notify: eine neue Regel der Art „Datenpunkt“, die Schnittstelle **Alarm**, das Gerät `area-<Schlüssel>` mit seinem Kanal 1, Datenpunkt und Bedingung aus der Tabelle, und die Kanäle, an die die Nachricht geht. Für einen Alarm lassen Sie die Regel die Ruhezeiten übergehen.
 

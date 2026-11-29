@@ -28,6 +28,8 @@ Wird ein Kanal als Melder gewählt, schlägt sein Typ Datenpunkt, Art und Stufen
 
 - Türen und Fenster werden für beide Stufen vorgeschlagen, Bewegung nur für den Vollschutz; Gefahren-
   und Panikmelder sind immer aktiv.
+- Ein Bewegungsmelder draußen (HmIP-SMO, HM-Sen-MDIR-O) wird wie jeder andere als `motion`
+  vorgeschlagen: wählen Sie die Art `outdoor`, um ihn zu einem Melder des Voralarms zu machen.
 - `INTRUSION_ALARM` des Rauchmelders - der Ton, den er als Teil einer Sirenengruppe gibt - ist kein
   Rauchalarm und zählt nicht.
 - Jeder andere Datenpunkt jedes Kanals kann ein Melder sein: mit den Werten, die als aktiv zählen,
@@ -134,6 +136,7 @@ keinen, der überwacht werden könnte.
 | `siren` | `ACOUSTIC_ALARM_SELECTION`, `OPTICAL_ALARM_SELECTION`, `DURATION_UNIT` und `DURATION_VALUE` (HmIP-ASIR und ihre Verwandten, wo deren Kanal dieselben vier hat) | Ton, Lichtmuster und Dauer in einem Befehl | beides abgeschaltet, für eine Sekunde |
 | `light` | `STATE` oder `LEVEL`, und `ON_TIME` | `STATE` true oder der `LEVEL`, mit `ON_TIME` | `STATE` false, `LEVEL` 0 |
 | `switch` | `STATE` oder `LEVEL`, und `ON_TIME` | `STATE` true oder der `LEVEL`, mit `ON_TIME` | `STATE` false, `LEVEL` 0 |
+| `player` | `SOUNDFILE`, `LEVEL`, `REPETITIONS` (mit `REPETITIONS_014`), `DURATION_UNIT` und `DURATION_VALUE` (der `ACOUSTIC_SIGNAL_VIRTUAL_RECEIVER` des HmIP-MP3P, Kanäle 2 bis 4) | Klangdatei, Lautstärke, `REPETITIONS_014` und die Dauer in Sekunden in einem Befehl | `LEVEL` 0 für eine Sekunde |
 
 - **Ein Kanal ohne `ON_TIME` wird nicht als Licht oder Schalter genommen.** Nichts wird
   eingeschaltet, was sich nicht selbst ausschaltet: Wired-Schaltaktoren ohne Einschaltdauer,
@@ -144,6 +147,13 @@ keinen, der überwacht werden könnte.
   `DISABLE_OPTICAL_SIGNAL`) lässt diese Hälfte weg.
 - `values` eines Lichts oder Schalters an einem Dimmer: `LEVEL`, mehr als 0 und höchstens 1; ohne
   Angabe 1.
+- `values` eines Players: `SOUNDFILE`, die Nummer der Datei (0 der eigene Klang des Players, 1 bis 252
+  die Dateien auf seiner Karte, 253 eine zufällige), ohne Angabe 1; `LEVEL`, die Lautstärke, mehr als
+  0 und höchstens 1, ohne Angabe 0,5; `DURATION_VALUE`, seine eigene Dauer in Sekunden (1 bis 600),
+  genommen, wenn sie kürzer ist als die Zeit, die der Alarm gibt. Der Klang wird höchstens
+  `REPETITIONS_014`-mal wiederholt, `INFINITE_REPETITIONS` wird nie gesendet – so endet ein Klang auch
+  dort, wo die Dauer ihn nicht beenden sollte. Der Leuchtring des Players (`DIMMER_VIRTUAL_RECEIVER`)
+  nimmt kein `ON_TIME` und ist kein Signalgeber.
 - Ein Stopp trägt nie die Dauer 0.
 - Nicht verwendet: die eigenen Alarmzonen der Sirenen und Direktverknüpfungen, Rauchmelder als
   Signalgeber, Signalleuchten und Soundmodule als eingebaute Signalgeber - die letzten beiden steuern
@@ -168,8 +178,8 @@ Verzögerung. Eine Sirene, die gerade einen Alarm gibt, spielt keinen Ton.
 
 ## Zeitbegrenzungen
 
-- Jeder Befehl, der etwas einschaltet, trägt eine Zeitbegrenzung: die Dauer einer Sirene, `ON_TIME`
-  eines Schalters oder Lichts. Das Gerät schaltet sich selbst aus, was auch immer danach mit dem
+- Jeder Befehl, der etwas einschaltet, trägt eine Zeitbegrenzung: die Dauer einer Sirene oder eines
+  Players, `ON_TIME` eines Schalters oder Lichts. Das Gerät schaltet sich selbst aus, was auch immer danach mit dem
   System geschieht.
 - Die Begrenzung wird in ganzen Sekunden angegeben und nie aufgerundet; ein Befehl, der warten
   musste, geht mit der Zeit hinaus, die von seiner Begrenzung noch übrig ist, nicht mit der, die er
@@ -207,7 +217,8 @@ Wird ein Bereich gespeichert, wird er an den Geräten gemessen, die das System h
 - ein Melder, dessen Kanal oder Datenpunkt das System nicht hat oder dessen `active` einen Wert
   nennt, den der Datenpunkt nicht haben kann;
 - ein Signalgeber, dessen Kanal es nicht gibt, der nicht kann, was sein Typ verlangt (eine `siren`,
-  die keine Sirene ist, ein `light` oder `switch` ohne `ON_TIME`), oder der seine `values` nicht hat;
+  die keine Sirene ist, ein `light` oder `switch` ohne `ON_TIME`, ein `player`, der kein MP3-Player
+  ist), oder der seine `values` nicht hat;
 - eine Sirene mit `confirm: true`, deren Liste die Töne fehlen.
 
 Eine von Hand bearbeitete Datei wird nicht von der Seite gespeichert, deshalb fällt dasselbe beim
@@ -228,4 +239,7 @@ noch zu hören und zu sehen:
   Tastendrücke ankommen und dass die Kanäle 1 und 2 zu seinem ersten Code gehören, ist allein aus
   seiner Beschreibung gelesen;
 - ob eine HmIP-Fernbedienung oder Schlüsselbundfernbedienung ihre Tastendrücke meldet, ohne dass
-  sonst etwas im System die Taste verwendet (die virtuellen Tasten des Systems tun es).
+  sonst etwas im System die Taste verwendet (die virtuellen Tasten des Systems tun es);
+- der MP3-Player HmIP-MP3P: noch kein Player war auf dem Tisch. Was er gesendet bekommt, beruht auf
+  seiner Beschreibung: dass `DURATION_VALUE` das Spielen beendet, dass der Klang darin wiederholt
+  wird und dass `LEVEL` 0 stoppt, was spielt, ist an einem echten zu hören.

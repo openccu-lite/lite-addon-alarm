@@ -11,6 +11,7 @@
     import HelpLink from './HelpLink.svelte';
     import Icon from './Icon.svelte';
     import {
+        acousticType,
         ALARM_KINDS,
         alarmKindLabel,
         candidates,
@@ -19,6 +20,7 @@
         cloneArea,
         entryLabel,
         fitOutput,
+        MAX_SOUND,
         newOutput,
         outputOptions,
         outputState,
@@ -64,6 +66,10 @@
     let editing = $state('');
     let choice = $state<OutputChoice | null>(null);
     let level = $state(100);
+    // a player's sound file, volume in percent and its own duration in seconds (0: the alarm's)
+    let sound = $state(1);
+    let volume = $state(50);
+    let own = $state(0);
     let result = $state<SaveResult | null>(null);
     let saving = $state(false);
 
@@ -78,12 +84,18 @@
         choice = c.output;
         form = newOutput(c.channel, c.name, c.output!);
         level = 100;
+        sound = 1;
+        volume = 50;
+        own = 0;
         picking = false;
     }
     function edit(o: OutputConfig) {
         form = {...o, on: [...o.on], values: {...o.values}};
         editing = o.channel;
         level = Math.round(Number(o.values.LEVEL ?? 1) * 100);
+        sound = Number(o.values.SOUNDFILE ?? 1);
+        volume = Math.round(Number(o.values.LEVEL ?? 0.5) * 100);
+        own = Number(o.values.DURATION_VALUE ?? 0);
         result = null;
         // what the channel can be comes from the system's devices; until they are there the form
         // offers what the file says
@@ -94,6 +106,15 @@
     const known = $derived(form && devices ? (candidates(devices, 'output', '').find((c) => c.channel === form!.channel)?.output ?? null) : null);
     const lists = $derived(choice ?? known);
     const types = $derived(lists && lists.types.length ? lists.types : form ? [form.type] : []);
+
+    // the player's numbers, held to what it takes (the system checks them again)
+    const lastSound = $derived(Math.min(MAX_SOUND, (lists?.sounds ?? MAX_SOUND + 3) - 3));
+    const soundBad = $derived(!Number.isInteger(sound) || sound < 0 || sound > lastSound);
+    const volumeBad = $derived(!Number.isInteger(volume) || volume < 1 || volume > 100);
+    const ownBad = $derived(!Number.isInteger(own) || own < 0 || own > 600);
+    const playerBad = $derived(soundBad || volumeBad || ownBad);
+    // a switch or a player sounds at most for the alarm duration: at a pre-alarm too
+    const preTooLong = $derived(!!form && !!shown && form.prealarm && acousticType(form.type) && (shown.config.prealarm?.duration ?? 0) > shown.config.alarm_duration);
 
     function toggleKind(kind: string, on: boolean) {
         if (!form) return;
@@ -111,7 +132,13 @@
         if (!form || !shown) return;
         const cfg = cloneArea(shown.config);
         const values = {...form.values};
-        if (form.type !== 'siren' && lists?.level && level !== 100) values.LEVEL = Math.max(1, Math.min(100, Math.round(level))) / 100;
+        if (form.type === 'player') {
+            if (playerBad) return;
+            values.SOUNDFILE = sound;
+            values.LEVEL = volume / 100;
+            if (own > 0) values.DURATION_VALUE = own;
+            else delete values.DURATION_VALUE;
+        } else if (form.type !== 'siren' && lists?.level && level !== 100) values.LEVEL = Math.max(1, Math.min(100, Math.round(level))) / 100;
         else delete values.LEVEL;
         const output = fitOutput({...form, name: form.name.trim(), values});
         const i = cfg.outputs.findIndex((o) => o.channel === editing);
@@ -234,7 +261,7 @@
                 <select id="output-type" class="hmm-select" value={form.type} onchange={(e) => form && (form = fitOutput({...form, type: e.currentTarget.value}))} data-testid="output-type">
                     {#each types as ty (ty)}<option value={ty}>{outputTypeLabel(ty, t)}</option>{/each}
                 </select>
-                <span class="alm-hint">{form.type === 'siren' ? t('Sounds for the alarm duration; its light stays on until the disarm.') : form.type === 'light' ? t('On until the disarm, at most for the light duration.') : t('On for the alarm duration, like a siren: never at a silent alarm.')}</span>
+                <span class="alm-hint">{form.type === 'siren' ? t('Sounds for the alarm duration; its light stays on until the disarm.') : form.type === 'light' ? t('On until the disarm, at most for the light duration.') : form.type === 'player' ? t('Plays its sound for the alarm duration, or its own shorter one: never at a silent alarm.') : t('On for the alarm duration, like a siren: never at a silent alarm.')}</span>
             </div>
             <span class="alm-label">{t('At')}</span>
             <div class="alm-field alm-checks">
@@ -258,18 +285,27 @@
                     </select>
                 </div>
                 <label class="alm-check alm-span"><input type="checkbox" bind:checked={form.confirm} data-testid="output-confirm" /><span>{t('Confirmation tones: the siren\'s own short tones at arming, disarming and during the delays')}</span></label>
+            {:else if form.type === 'player'}
+                <label for="output-sound">{t('Sound file')}</label>
+                <div class="alm-field"><span class="alm-unitfield"><input id="output-sound" class="hmm-input" type="number" min="0" max={lastSound} step="1" bind:value={sound} data-testid="output-sound" /></span><span class="alm-fielderror">{soundBad ? t('A whole number from {min} to {max}.', {min: 0, max: lastSound}) : ''}</span><span class="alm-hint">{t('The number of the file on the player\'s memory card (1 is the first); 0 is its own sound.')}</span></div>
+                <label for="output-volume">{t('Volume')}</label>
+                <div class="alm-field"><span class="alm-unitfield"><input id="output-volume" class="hmm-input" type="number" min="1" max="100" step="1" bind:value={volume} data-testid="output-volume" /><span>%</span></span><span class="alm-fielderror">{volumeBad ? t('A whole number from {min} to {max}.', {min: 1, max: 100}) : ''}</span></div>
+                <label for="output-duration">{t('Duration')}</label>
+                <div class="alm-field"><span class="alm-unitfield"><input id="output-duration" class="hmm-input" type="number" min="0" max="600" step="1" bind:value={own} data-testid="output-duration" /><span>{t('seconds')}</span></span><span class="alm-fielderror">{ownBad ? t('A whole number from {min} to {max}.', {min: 0, max: 600}) : ''}</span><span class="alm-hint">{t('0: as long as the alarm sounds. A shorter time plays an announcement once or a few times.')}</span></div>
             {:else if lists?.level}
                 <label for="output-level">{t('Brightness')}</label>
                 <div class="alm-field"><span class="alm-unitfield"><input id="output-level" class="hmm-input" type="number" min="1" max="100" step="1" bind:value={level} data-testid="output-level" /><span>%</span></span></div>
             {/if}
-            {#if form.type !== 'switch'}
+            {#if !acousticType(form.type)}
                 <label class="alm-check alm-span"><input type="checkbox" bind:checked={form.not_when_silent} data-testid="output-not-silent" /><span>{t('Not at a silent alarm: stays dark then (without this its light shows)')}</span></label>
             {/if}
+            <label class="alm-check alm-span"><input type="checkbox" bind:checked={form.prealarm} data-testid="output-prealarm" /><span>{form.type === 'siren' ? t('At a pre-alarm: its light signal only, never its sound') : t('At a pre-alarm too: on for the pre-alarm duration')} <HelpLink topic="prealarm" /></span></label>
+            <span class="alm-fielderror alm-span" data-testid="output-prealarm-error">{preTooLong ? t('The area\'s pre-alarm lasts longer than its alarm duration, which is the most a switch or an MP3 player sounds. Shorten the pre-alarm on the Areas page first.') : ''}</span>
         </form>
     {/if}
     {#snippet buttons()}
         <button class="hmm-button" onclick={() => (form = null)} data-testid="output-cancel">{t('Cancel')}</button>
-        <button class="hmm-button alm-primary" disabled={saving || (form?.on.length ?? 0) === 0} onclick={submit} data-testid="output-save">{t('Save')}</button>
+        <button class="hmm-button alm-primary" disabled={saving || ((form?.on.length ?? 0) === 0 && !form?.prealarm) || (form?.type === 'player' && playerBad) || preTooLong} onclick={submit} data-testid="output-save">{t('Save')}</button>
     {/snippet}
 </Dialog>
 

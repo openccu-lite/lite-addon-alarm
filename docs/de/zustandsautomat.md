@@ -123,6 +123,31 @@ Ein Bereich wird nie über einen offenen Melder hinweg scharf, ohne ihn im Proto
 - **Ein Melder, der aktiv bleibt,** löst seinen Alarm nicht zweimal aus: Es zählt nur das
   Aktivwerden.
 
+## Der Voralarm
+
+- **Nur im Vollschutz:** solange ein Bereich im Vollschutz scharf ist (und während seiner
+  Eingangsverzögerung), werden seine `outdoor`-Melder überwacht; im Hüllschutz und unscharf tun sie
+  nichts. Sie zählen ab einer Minute nach dem Scharfschalten, oder nach der Ausgangsverzögerung im
+  Vollschutz, wenn die länger ist: wer scharf schaltet, geht an ihnen vorbei. Ein Melder, der in
+  diesem Moment aktiv ist, zählt, sobald er einmal inaktiv war.
+- **Eine Auslösung** – ein Melder, der aktiv wird, ein Webhook, der aufgerufen wird – startet einen
+  Voralarm, außer einer läuft oder seine Pause: die Signalgeber mit `prealarm` gehen für
+  `prealarm.duration` an (nie länger als die Lichtdauer). Ein Licht und das Lichtsignal einer Sirene
+  zeigen sich; ein Schalter und ein Player sind an; **eine Sirene tönt dabei nie.** Weitere
+  Auslösungen verlängern ihn nicht. Danach `prealarm.cooldown`, in der kein neuer beginnt.
+- **Ein Webhook** hat keinen eigenen Zustand: ein Aufruf hält ihn eine Minute lang aktiv; Aufrufe in
+  dieser Minute halten ihn länger und sind keine neue Auslösung.
+- **Eskalation**, mit `prealarm.escalate`: ein zweiter, anderer Außenmelder, der innerhalb von
+  `prealarm.window` nach einem anderen aktiv wird, oder ein Melder, der `prealarm.sustain` lang ohne
+  Unterbrechung aktiv ist, löst einen gewöhnlichen Einbruchalarm (`intrusion`) mit dem Namen des
+  Melders aus; was dafür gezählt wurde, zählt nicht noch einmal. Ohne `prealarm.escalate` löst ein
+  Außenmelder nie einen Alarm aus, und Sabotagekontakt und Erreichbarkeit seines Geräts sind nur
+  Warnungen.
+- **Was ihn beendet:** seine Zeit; Unscharfschalten; „Sirene stummschalten“, das seine Signalgeber
+  stoppt. Ein Alarm übernimmt die Signalgeber mit seinen eigenen Zeiten; endet die Zeit des
+  Voralarms während eines Alarms, hört nichts vom Alarm auf.
+- Ein Neustart setzt einen laufenden Voralarm für die übrige Zeit fort, so wie einen Alarm.
+
 ## Zeit
 
 - Jeder Befehl, der einen Signalgeber einschaltet, trägt eine Zeitbegrenzung: Das Gerät ist von selbst
@@ -182,3 +207,6 @@ angesprochen.
 | `output_test` | jemand hat einen Signalgeber auf der Seite getestet: fünf Sekunden an, nur solange der Bereich unscharf ist und kein Alarm läuft |
 | `resumed`, `state_lost` | ein Start; ein Start ohne lesbaren Zustand |
 | `config_changed` | die Datei des Bereichs hat sich geändert |
+| `prealarm` | ein Voralarm hat begonnen, mit dem Außenmelder |
+| `prealarm_over` | die Zeit des Voralarms ist vorbei |
+| `prealarm_escalated` | die Außenmelder wurden zum Einbruchalarm, mit dem Melder und dem Grund: ein zweiter Außenmelder im Zeitfenster, oder einer so lange aktiv wie angegeben |

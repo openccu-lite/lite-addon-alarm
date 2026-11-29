@@ -41,7 +41,7 @@ const (
 
 // Firmware is the device's FIRMWARE: the version of its shape. A client that keeps descriptions
 // by type and firmware asks again when it changes - raise it with every change to Params.
-const Firmware = "1.0"
+const Firmware = "1.1"
 
 // The datapoints.
 const (
@@ -53,6 +53,7 @@ const (
 	ParamReady       = "READY"
 	ParamOpenSensors = "OPEN_SENSORS"
 	ParamDelay       = "DELAY"
+	ParamPrealarm    = "PREALARM"
 	ParamSilence     = "SILENCE"
 	ParamAcknowledge = "ACKNOWLEDGE"
 	ParamPanic       = "PANIC"
@@ -122,6 +123,7 @@ func Params() []param {
 		flag(ParamReady),
 		{name: ParamOpenSensors, typ: "INTEGER", ops: opRead | opEvent, min: 0, max: 1000, def: 0},
 		{name: ParamDelay, typ: "INTEGER", ops: opRead | opEvent, min: 0, max: MaxDelay, def: 0, unit: "s"},
+		flag(ParamPrealarm),
 		action(ParamSilence),
 		action(ParamAcknowledge),
 		action(ParamPanic),
@@ -162,7 +164,7 @@ func alarmKindIndex(k model.AlarmKind) int {
 //
 // READY and OPEN_SENSORS are about full protection: everything that is watched then. DELAY is
 // the whole length of the exit or entry delay that is running, 0 when none is - an event at its
-// start and one at its end, none in between.
+// start and one at its end, none in between. PREALARM is true while a pre-alarm's outputs are on.
 func (a Area) values() map[string]any {
 	v := a.View
 	out := map[string]any{
@@ -173,6 +175,7 @@ func (a Area) values() map[string]any {
 		ParamReady:       len(v.Blockers[model.LevelFull]) == 0,
 		ParamOpenSensors: len(v.Blockers[model.LevelFull]),
 		ParamDelay:       0,
+		ParamPrealarm:    v.Prealarm != nil && v.Prealarm.Running,
 	}
 	if v.Alarm != nil {
 		out[ParamAlarmKind] = alarmKindIndex(v.Alarm.First.Kind)

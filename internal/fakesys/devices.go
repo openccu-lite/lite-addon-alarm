@@ -71,11 +71,14 @@ func (s *Server) put(iface, address string, raw map[string]any) string {
 // behave lets the device do what the write says.
 func (s *Server) behave(c *channel, w Write) string {
 	_, siren := c.desc["ACOUSTIC_ALARM_SELECTION"]
+	_, player := c.desc["SOUNDFILE"]
 	_, state := w.Values["STATE"]
 	_, level := w.Values["LEVEL"]
 	switch {
 	case siren:
 		return s.siren(c, w)
+	case player:
+		return s.player(c, w)
 	case state || level:
 		return s.switched(c, w)
 	}
@@ -107,6 +110,39 @@ func (s *Server) siren(c *channel, w Write) string {
 		d.Optical = c.desc["OPTICAL_ALARM_SELECTION"].ValueList[int(o)]
 	}
 	per := map[string]time.Duration{"S": time.Second, "M": time.Minute, "H": time.Hour}[c.desc["DURATION_UNIT"].ValueList[int(unit)]]
+	s.become(c, d, time.Duration(n)*per)
+	return ""
+}
+
+// player is the HmIP-MP3P's sound channel: a sound file at a volume (LEVEL), played again as
+// often as REPETITIONS says, for the duration; a volume of 0 is silence. Without a duration, or
+// with endless repetitions, it would play on - noted as "ever on", the fault the alarm system
+// must never make (what the real one does then is not documented).
+func (s *Server) player(c *channel, w Write) string {
+	l, lok := w.Values["LEVEL"].(float64)
+	unit, uok := w.Values["DURATION_UNIT"].(float64)
+	n, nok := w.Values["DURATION_VALUE"].(float64)
+	if !lok || !uok || !nok {
+		return "the player takes its volume and duration together"
+	}
+	if l <= 0 {
+		s.become(c, Doing{}, 0)
+		return ""
+	}
+	if n < 1 {
+		s.ever = append(s.ever, c.iface+"/"+c.address)
+		return "a duration of 0"
+	}
+	d := Doing{Acoustic: "SOUNDFILE"}
+	if f, ok := w.Values["SOUNDFILE"].(float64); ok {
+		d.Acoustic = c.desc["SOUNDFILE"].ValueList[int(f)]
+	}
+	if r, ok := w.Values["REPETITIONS"].(float64); ok && c.desc["REPETITIONS"].ValueList[int(r)] == "INFINITE_REPETITIONS" {
+		s.ever = append(s.ever, c.iface+"/"+c.address)
+		s.become(c, d, 0)
+		return ""
+	}
+	per := map[string]time.Duration{"S": time.Second, "M": time.Minute, "H": time.Hour, "10MS": 10 * time.Millisecond}[c.desc["DURATION_UNIT"].ValueList[int(unit)]]
 	s.become(c, d, time.Duration(n)*per)
 	return ""
 }
@@ -169,6 +205,6 @@ func (s *Server) tell(c *channel) {
 		return
 	}
 	if _, ok := c.desc["LEVEL"]; ok {
-		s.report(dp("LEVEL"), map[bool]float64{true: 1, false: 0}[d.On])
+		s.report(dp("LEVEL"), map[bool]float64{true: 1, false: 0}[d.active()])
 	}
 }

@@ -47,8 +47,9 @@ func CheckOutput(o *model.Output, ch Channel) error {
 		}
 	case model.OutputLight:
 		probes = append(probes, engine.Command{Op: engine.OpSignal, Optical: true, For: model.MaxLightDuration.Std()})
-	case model.OutputSwitch:
-		probes = append(probes, engine.Command{Op: engine.OpSignal, Acoustic: true, For: model.MaxAlarmDuration.Std()})
+	case model.OutputSwitch, model.OutputPlayer:
+		probes = append(probes, engine.Command{Op: engine.OpSignal, Acoustic: true, For: model.MaxAlarmDuration.Std()},
+			engine.Command{Op: engine.OpSignal, Acoustic: true, For: time.Second})
 	}
 	for _, c := range probes {
 		c.Channel = o.Channel
@@ -75,7 +76,9 @@ const CheckTimeout = 20 * time.Second
 func CheckArea(ctx context.Context, cat *Catalog, a *model.Area) ([]Problem, error) {
 	var channels []string
 	for i := range a.Sensors {
-		channels = append(channels, a.Sensors[i].Datapoint.Channel())
+		if !a.Sensors[i].IsWebhook() {
+			channels = append(channels, a.Sensors[i].Datapoint.Channel())
+		}
 	}
 	for i := range a.Outputs {
 		channels = append(channels, a.Outputs[i].Channel)
@@ -93,6 +96,10 @@ func CheckArea(ctx context.Context, cat *Catalog, a *model.Area) ([]Problem, err
 	const gone = "the system has no such channel"
 	for i := range a.Sensors {
 		s := &a.Sensors[i]
+		// (a webhook is no channel of the system; the model holds it to its form)
+		if s.IsWebhook() {
+			continue
+		}
 		ch, ok := found[s.Datapoint.Channel()]
 		if !ok {
 			out = append(out, Problem{Sensor: s.Datapoint.String(), Err: gone})

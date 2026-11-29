@@ -47,6 +47,13 @@ var settings = []setting{
 	{"controls-may-bypass", func(a *model.Area) { a.ControlsMayBypass = true }},
 	{"no-delays", func(a *model.Area) { a.ExitDelay.Full, a.EntryDelay = 0, 0 }},
 	{"short-light", func(a *model.Area) { a.LightDuration = a.AlarmDuration }},
+	// the pre-alarm becomes an alarm: a second outdoor sensor within two minutes, or one that
+	// stays active for three
+	{"prealarm-escalate", func(a *model.Area) { a.Prealarm.Escalate = true }},
+	// ... by a second sensor only; and no cooldown after a pre-alarm
+	{"prealarm-two-sensors", func(a *model.Area) { a.Prealarm.Escalate, a.Prealarm.Sustain, a.Prealarm.Cooldown = true, 0, 0 }},
+	// the MP3 player plays at a pre-alarm too (no longer than the alarm duration)
+	{"prealarm-player", func(a *model.Area) { a.Prealarm.Duration = a.AlarmDuration; a.Output(harness.Player).Prealarm = true }},
 }
 
 // pulse is a sensor that becomes active and inactive again: the safe's door opened and closed.
@@ -82,20 +89,43 @@ var modes = []step{
 		w.Advance(30 * time.Second)
 		w.Sensor(harness.Door, true)
 	}},
+	// armed at full protection for long enough that the outdoor sensors count ("full" above
+	// is armed this moment: whoever armed it is still on the way out)
+	{"full-watching", func(w *harness.World) {
+		_ = w.Engine.Arm(haus, model.LevelFull, false, harness.User)
+		w.Advance(30*time.Second + engine.PrealarmGrace)
+	}},
+	// ... and the camera has just called: a pre-alarm runs
+	{"full-prealarm", func(w *harness.World) {
+		_ = w.Engine.Arm(haus, model.LevelFull, false, harness.User)
+		w.Advance(30*time.Second + engine.PrealarmGrace)
+		w.Hook(harness.Camera)
+	}},
 }
 
-// deadline answers the area's next deadline by its view.
-func deadline(v engine.View) (time.Time, bool) {
-	var t time.Time
-	for _, c := range []struct {
+// deadline answers the area's next deadline by its view and its file: the delays, the alarm's
+// two times, a test, and the pre-alarm's - its outputs' time, a webhook's hold, and the time an
+// outdoor sensor must stay active to become an alarm.
+func deadline(v engine.View, a *model.Area) (time.Time, bool) {
+	type due struct {
 		at time.Time
 		on bool
-	}{
+	}
+	list := []due{
 		{v.Deadline, v.Mode == engine.ModeExitDelay || v.Mode == engine.ModeEntryDelay},
 		{v.AlarmUntil, v.Sounding || v.Silenced},
 		{v.LightUntil, v.Lit},
 		{v.TestUntil, !v.TestUntil.IsZero()},
-	} {
+	}
+	if p := v.Prealarm; p != nil {
+		list = append(list, due{p.Until, p.Running})
+	}
+	for _, s := range v.Sensors {
+		list = append(list, due{s.ActiveUntil, !s.ActiveUntil.IsZero()},
+			due{s.ActiveSince.Add(a.Prealarm.Sustain.Std()), a.Prealarm.Escalate && a.Prealarm.Sustain > 0 && !s.ActiveSince.IsZero()})
+	}
+	var t time.Time
+	for _, c := range list {
 		if c.on && (t.IsZero() || c.at.Before(t)) {
 			t = c.at
 		}
@@ -159,6 +189,24 @@ func acts() []act {
 		add(s.name+" active", func(w *harness.World) error { w.Sensor(s.dp, s.value); return nil })
 	}
 	add("door closes", func(w *harness.World) error { w.Sensor(harness.Door, false); return nil })
+	// the outdoor sensors: the motion detector in the garden, the camera's webhook, one after
+	// the other, and a camera that goes on calling
+	add("garden motion", func(w *harness.World) error { w.Sensor(harness.Garden, true); return nil })
+	add("garden motion over", func(w *harness.World) error { w.Sensor(harness.Garden, false); return nil })
+	add("camera calls", func(w *harness.World) error { w.Hook(harness.Camera); return nil })
+	add("camera calls, then garden motion", func(w *harness.World) error {
+		w.Hook(harness.Camera)
+		w.Advance(10 * time.Second)
+		w.Sensor(harness.Garden, true)
+		return nil
+	})
+	add("camera calls for four minutes", func(w *harness.World) error {
+		for i := 0; i < 8; i++ {
+			w.Hook(harness.Camera)
+			w.Advance(30 * time.Second)
+		}
+		return nil
+	})
 	for _, c := range []engine.Condition{engine.CondTamper, engine.CondUnreachable, engine.CondLowBattery} {
 		c := c
 		add(fmt.Sprintf("window device: %s", c), func(w *harness.World) error { w.Supervision(harness.WindowDevice, c, true); return nil })
@@ -177,13 +225,13 @@ func acts() []act {
 		add("after "+model.Duration(d).String(), func(w *harness.World) error { w.Advance(d); return nil })
 	}
 	add("just before the next deadline", func(w *harness.World) error {
-		if at, ok := deadline(w.View(haus)); ok {
+		if at, ok := deadline(w.View(haus), w.Areas[0]); ok {
 			w.Advance(at.Sub(w.Clock.Now()) - time.Nanosecond)
 		}
 		return nil
 	})
 	add("at the next deadline", func(w *harness.World) error {
-		if at, ok := deadline(w.View(haus)); ok {
+		if at, ok := deadline(w.View(haus), w.Areas[0]); ok {
 			w.Advance(at.Sub(w.Clock.Now()))
 		}
 		return nil
@@ -251,6 +299,9 @@ func (c *cell) line() string {
 	if m := c.after.Alarm; m != nil {
 		fmt.Fprintf(&b, "; memory %s %q +%d", m.First.Kind, m.First.Sensor, len(m.More))
 	}
+	if p := c.after.Prealarm; p != nil && p.Running {
+		fmt.Fprintf(&b, "; pre-alarm %q", p.Sensor)
+	}
 	if len(c.after.Bypassed) > 0 {
 		fmt.Fprintf(&b, "; bypassed %d", len(c.after.Bypassed))
 	}
@@ -264,7 +315,7 @@ func (c *cell) line() string {
 	if len(evs) > 0 {
 		fmt.Fprintf(&b, "; log %s", strings.Join(evs, " "))
 	}
-	short := strings.NewReplacer(harness.Siren, "siren", harness.Lamp, "lamp", harness.Relay, "relay", harness.Strobe, "strobe")
+	short := strings.NewReplacer(harness.Siren, "siren", harness.Lamp, "lamp", harness.Relay, "relay", harness.Strobe, "strobe", harness.Player, "player")
 	var cmds []string
 	for _, x := range c.cmds {
 		cmds = append(cmds, short.Replace(x.String()))
@@ -283,6 +334,11 @@ func isArmed(m engine.Mode) bool { return m == engine.ModeArmed || m == engine.M
 // answers nothing: it took the command unless the log says it was refused.
 func took(c *cell, k engine.EventKind) bool {
 	return strings.HasPrefix(c.act, k.String()+" by") && c.err == nil && !(byControl(c.act) && loggedAny(c.log, engine.LogRefused))
+}
+
+// outdoorAct says an act is one of the outdoor sensors' alone.
+func outdoorAct(act string) bool {
+	return strings.HasPrefix(act, "garden motion") || strings.HasPrefix(act, "camera calls")
 }
 
 // byControl says an act is a press of a control device.
@@ -401,6 +457,33 @@ func check(c *cell) []string {
 		}
 	}
 
+	// 3b. the pre-alarm: one runs only in an area that is armed at full protection; what is on
+	// without an alarm is on for the pre-alarm (or a test) and says so in the area's file - and
+	// nothing sounds for it but a switch or a player; and the outdoor sensors alone never raise an alarm unless the
+	// area says they may
+	if p := v.Prealarm; p != nil && p.Running {
+		if !isArmed(v.Mode) || v.Level != model.LevelFull {
+			fail("a pre-alarm runs in an area that is %s %s", v.Mode, v.Level)
+		}
+		if p.Until.Sub(w.Clock.Now()) > c.area.PrealarmTime().Std() || p.Sensor == "" {
+			fail("a pre-alarm without its sensor, or for longer than the area says: %+v", p)
+		}
+	}
+	if !v.Sounding && !v.Lit {
+		for _, o := range v.Outputs {
+			if !o.Acoustic && !o.Optical || o.Testing {
+				continue
+			}
+			cfg := c.area.Output(o.Channel)
+			if v.Prealarm == nil || !v.Prealarm.Running || !cfg.Prealarm || (o.Acoustic && !cfg.Type.Acoustic()) {
+				fail("%s is on (acoustic=%v optical=%v) without an alarm and without a pre-alarm that is its", o.Channel, o.Acoustic, o.Optical)
+			}
+		}
+	}
+	if _, _, stated := expectAlarm(c); outdoorAct(c.act) && stated && !c.area.Prealarm.Escalate && activations(v.Alarm) != activations(c.before.Alarm) {
+		fail("an outdoor sensor raised an alarm in an area that does not say so")
+	}
+
 	// 4. an area never arms with a sensor that is open and not named: whatever is not in order
 	// when the arming is accepted is bypassed, and whatever is not in order while armed and is
 	// neither bypassed nor waiting has been counted
@@ -476,7 +559,7 @@ func check(c *cell) []string {
 	}
 
 	// 8. a timer waits exactly when a deadline does
-	_, waiting := deadline(v)
+	_, waiting := deadline(v, c.area)
 	if p := w.Clock.Pending(); (p == 1) != waiting || p > 1 {
 		fail("%d timers with a deadline waiting: %v", p, waiting)
 	}
@@ -584,8 +667,12 @@ func brief(v engine.View) string {
 		}
 	}
 	sort.Strings(sensors)
-	return fmt.Sprintf("%s %s %s deadline=%s memory=%s sounding=%v lit=%v silenced=%v until=%s/%s bypassed=%v waiting=%v sensors=%v",
-		v.Status, v.Mode, v.Level, stamp(v.Deadline), mem, v.Sounding, v.Lit, v.Silenced, stamp(v.AlarmUntil), stamp(v.LightUntil), v.Bypassed, v.Waiting, sensors)
+	pre := "none"
+	if p := v.Prealarm; p != nil {
+		pre = fmt.Sprintf("%q running=%v until=%s quiet=%s", p.Sensor, p.Running, stamp(p.Until), stamp(p.Quiet))
+	}
+	return fmt.Sprintf("%s %s %s deadline=%s memory=%s sounding=%v lit=%v silenced=%v until=%s/%s bypassed=%v waiting=%v sensors=%v pre=%s",
+		v.Status, v.Mode, v.Level, stamp(v.Deadline), mem, v.Sounding, v.Lit, v.Silenced, stamp(v.AlarmUntil), stamp(v.LightUntil), v.Bypassed, v.Waiting, sensors, pre)
 }
 
 func stamp(t time.Time) string {
@@ -677,6 +764,10 @@ func expectMode(c *cell) (mode engine.Mode, level model.Level, ok bool) {
 			return alarm()
 		}
 		return mode, level, true
+	case outdoorAct(c.act):
+		// an outdoor sensor never changes the arming: at most it raises an alarm beside it.
+		// (Four minutes of a camera's calls are four minutes: a delay that runs ends in them.)
+		return mode, level, c.act != "camera calls for four minutes" || (b.Mode != engine.ModeExitDelay && b.Mode != engine.ModeEntryDelay)
 	case strings.HasSuffix(c.act, " active"), c.act == "door closes", strings.HasPrefix(c.act, "window device:"),
 		strings.HasPrefix(c.act, "keypad device:"), strings.HasPrefix(c.act, "siren"), c.act == "interface down":
 		// smoke, the panic keys and the safe raise their alarm beside the mode
@@ -711,6 +802,20 @@ func expectAlarm(c *cell) (kind model.AlarmKind, added, ok bool) {
 		return model.AlarmIntrusion, armed && b.Level == model.LevelFull, true
 	case c.act == "tamper loop active", c.act == "window device: tamper":
 		return model.AlarmTamper, armed, true
+	case outdoorAct(c.act):
+		// The outdoor sensors count once the area has been armed in full for a while, and are
+		// an alarm only where the area says so: a second sensor within the window of another -
+		// the garden's detector after the camera, which in "full-prealarm" has just called -,
+		// or one that stays active for as long as the area takes - the camera that goes on
+		// calling, the one activation there is of it.
+		watching := c.mode == "full-watching" || c.mode == "full-prealarm"
+		esc := c.area.Prealarm
+		second := c.act == "camera calls, then garden motion" || (c.act == "garden motion" && c.mode == "full-prealarm")
+		sustained := c.act == "camera calls for four minutes" && esc.Sustain > 0
+		// (in four minutes an area that was armed this moment begins to watch, and a delay
+		// that runs ends: what follows from those is the time's, and held by the other rules)
+		ok := c.act != "camera calls for four minutes" || watching || b.Mode == engine.ModeDisarmed || c.mode == "perimeter"
+		return model.AlarmIntrusion, watching && esc.Escalate && (second || sustained), ok
 	case strings.HasPrefix(c.act, "keypad device:"):
 		// a control device's conditions are logged and shown, and never an alarm
 		return "", false, true
@@ -762,6 +867,11 @@ func TestMatrix(t *testing.T) {
 					cells++
 					if s.name == "default" {
 						golden.WriteString(c.line())
+						golden.WriteByte('\n')
+					}
+					// ... and what the outdoor sensors do where the area lets them raise an alarm
+					if s.name == "prealarm-escalate" && outdoorAct(a.name) && strings.HasPrefix(m.name, "full-") {
+						golden.WriteString("with prealarm.escalate: " + c.line())
 						golden.WriteByte('\n')
 					}
 					var bad []string

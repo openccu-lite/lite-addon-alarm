@@ -20,10 +20,13 @@ Laborsystem, noch nicht in einem Haus. Was sich geändert hat, steht im [Changel
 - Zwei Stufen: **Hüllschutz** (anwesend - Türen und Fenster) und **Vollschutz** (abwesend - alle
   Melder).
 - Melder: Tür, Fenster, Bewegung, Sabotage, Gefahr (Rauch, Wasser), Panik.
+- Voralarm: im Vollschutz schalten Außenmelder und Kameras (über einen Webhook) Licht, einen Gong oder
+  eine Ansage ein, bevor jemand drinnen ist - nie eine Sirene; auf Wunsch wird er bei zwei Meldern zum
+  Alarm. Die Adresse des Webhooks liegt außerhalb der Anmeldung: das Token darin ist der Schlüssel.
 - Bedienteile: Tasten von Fernbedienungen und Wandtastern und die Codes eines Keypads schalten
   einen Bereich scharf und unscharf - immer, ohne Programm. Software, die mit dem System spricht
   (Programme, Node-RED, Home Assistant, MQTT), nur, wo ein Schalter des Bereichs es erlaubt.
-- Signalgeber: Sirene, Licht, Schalter. Jeder wird mit einer Zeitbegrenzung eingeschaltet; eine
+- Signalgeber: Sirene, Licht, Schalter, MP3-Player. Jeder wird mit einer Zeitbegrenzung eingeschaltet; eine
   Sirene lässt sich immer stummschalten.
 - Ein Neustart oder ein Stromausfall ändert nichts am Zustand eines Bereichs.
 

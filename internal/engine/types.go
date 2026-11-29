@@ -203,10 +203,12 @@ const (
 	EvTest
 	// EvControl: a control device of the area reports a press.
 	EvControl
+	// EvHook: a webhook sensor of the area was called.
+	EvHook
 )
 
 // EventKinds lists the kinds.
-var EventKinds = []EventKind{EvArm, EvDisarm, EvSilence, EvAcknowledge, EvPanic, EvSensor, EvSupervision, EvInterface, EvOutput, EvTick, EvResume, EvConfig, EvTest, EvControl}
+var EventKinds = []EventKind{EvArm, EvDisarm, EvSilence, EvAcknowledge, EvPanic, EvSensor, EvSupervision, EvInterface, EvOutput, EvTick, EvResume, EvConfig, EvTest, EvControl, EvHook}
 
 func (k EventKind) String() string {
 	switch k {
@@ -238,6 +240,8 @@ func (k EventKind) String() string {
 		return "test"
 	case EvControl:
 		return "control"
+	case EvHook:
+		return "hook"
 	}
 	return fmt.Sprintf("event(%d)", int(k))
 }
@@ -249,7 +253,7 @@ type Event struct {
 	Source Source
 	Level  model.Level
 	Anyway bool
-	// Datapoint and Value belong to EvSensor; Datapoint also to EvControl.
+	// Datapoint and Value belong to EvSensor; Datapoint also to EvControl and EvHook.
 	Datapoint string
 	Value     any
 	// Device ("Interface/ADDRESS"), Condition and On belong to EvSupervision.
@@ -325,6 +329,15 @@ func (t Tone) String() string {
 	}
 	return fmt.Sprintf("tone(%d)", int(t))
 }
+
+// WebhookHold is how long a webhook sensor counts as active after a call: a webhook has no
+// state, and a camera that still sees somebody calls again.
+const WebhookHold = 60 * time.Second
+
+// PrealarmGrace is how long after an area became armed at full protection its outdoor sensors
+// do not count yet, at least: whoever armed it leaves past them. The area's exit delay at full
+// protection is taken when it is longer.
+const PrealarmGrace = 60 * time.Second
 
 // TestTime is how long an output is on when a person tests it from the page.
 const TestTime = 5 * time.Second
@@ -416,6 +429,9 @@ const (
 	LogOutputFailed  LogEvent = "output_failed"
 	LogOutputOK      LogEvent = "output_ok"
 	LogOutputTest    LogEvent = "output_test"
+	LogPrealarm      LogEvent = "prealarm"
+	LogPrealarmEnd   LogEvent = "prealarm_over"
+	LogPrealarmAlarm LogEvent = "prealarm_escalated"
 	LogResumed       LogEvent = "resumed"
 	LogStateLost     LogEvent = "state_lost"
 	LogConfig        LogEvent = "config_changed"

@@ -122,6 +122,8 @@ func (m *machine) apply(ev Event, now time.Time) result {
 		err = m.test(ev.Channel, ev.Source)
 	case EvControl:
 		err = m.control(ev.Datapoint)
+	case EvHook:
+		m.hook(ev.Datapoint)
 	}
 	status := m.status(m.now).String()
 	for i := range m.log {
@@ -158,6 +160,24 @@ func (m *machine) desired() map[string]outState {
 		}
 		out[ch] = testState(o, until)
 	}
+	// a pre-alarm: the outputs that say so, with light - a lamp, a siren's light signal - or,
+	// for a switch, on. An alarm that drives the same output has it.
+	if p := m.st.Pre; p != nil && p.Running {
+		for i := range m.cfg.Outputs {
+			o := &m.cfg.Outputs[i]
+			if !o.Prealarm {
+				continue
+			}
+			s := outState{until: p.Until}
+			switch o.Type {
+			case model.OutputSiren, model.OutputLight:
+				s.optical = true
+			case model.OutputSwitch, model.OutputPlayer:
+				s.acoustic = true
+			}
+			out[o.Channel] = s
+		}
+	}
 	e := m.st.Episode
 	if e == nil || e.Silenced {
 		return out
@@ -180,7 +200,7 @@ func (m *machine) desired() map[string]outState {
 		case model.OutputSiren:
 			s.acoustic = loud && e.Sounding
 			s.optical = any && e.Lit
-		case model.OutputSwitch:
+		case model.OutputSwitch, model.OutputPlayer:
 			s.acoustic = loud && e.Sounding
 		case model.OutputLight:
 			s.optical = any && e.Lit
@@ -227,9 +247,13 @@ func (m *machine) reassert() {
 	}
 }
 
-// stopAll sends the stop to every output, whatever it is believed to be doing. A test ends too.
+// stopAll sends the stop to every output, whatever it is believed to be doing. A test ends too,
+// and a pre-alarm's outputs.
 func (m *machine) stopAll() {
 	m.rt.tests = nil
+	if p := m.st.Pre; p != nil && p.Running {
+		p.Running = false
+	}
 	for i := range m.cfg.Outputs {
 		m.send(Command{Channel: m.cfg.Outputs[i].Channel, Op: OpStop})
 	}
@@ -329,6 +353,11 @@ func (m *machine) cond(device string, c Condition) bool {
 // connected, its device is unreachable or tampered with, or - for a sensor the level watches -
 // its value is unknown or active.
 func (m *machine) unclean(s *model.Sensor, level model.Level) Reason {
+	// an outdoor sensor is never in the way of an arming: whatever it reports, the house can
+	// be armed
+	if s.Kind == model.KindOutdoor {
+		return ""
+	}
 	dev := s.Datapoint.Device()
 	switch {
 	case m.rt.down[s.Datapoint.Interface]:
@@ -450,6 +479,7 @@ func (m *machine) arm(level model.Level, anyway bool, src Source) error {
 	m.st.Bypassed = bypass
 	m.st.Waiting = nil
 	m.st.Sounded = nil
+	m.st.Pre = nil
 	if d := m.cfg.ExitDelay.For(level).Std(); d > 0 {
 		m.st.Mode = ModeExitDelay
 		m.st.Deadline = m.now.Add(d)
@@ -483,6 +513,7 @@ func (m *machine) becomeArmed(src Source) {
 		}
 	}
 	m.st.Waiting = waiting
+	m.watchOutdoors()
 	m.entry(LogArmed, src, "", nil, string(m.st.Level))
 	if len(waiting) > 0 {
 		m.entry(LogWaiting, Source{}, "", m.labels(waiting), "")
@@ -510,6 +541,7 @@ func (m *machine) disarm(src Source) error {
 	m.st.Sounded = nil
 	m.st.Episode = nil
 	m.stopAll()
+	m.st.Pre = nil
 	if was || running {
 		m.entry(LogDisarmed, src, "", nil, "")
 	}
@@ -617,7 +649,7 @@ func testState(o *model.Output, until time.Time) outState {
 	switch o.Type {
 	case model.OutputSiren:
 		s.acoustic, s.optical = true, true
-	case model.OutputSwitch:
+	case model.OutputSwitch, model.OutputPlayer:
 		s.acoustic = true
 	case model.OutputLight:
 		s.optical = true
@@ -684,6 +716,179 @@ func (m *machine) endEntryDelay() {
 	}
 }
 
+// --- the pre-alarm ---
+
+// away says whether the outdoor sensors are watched: the area is armed at full protection.
+func (m *machine) away() bool { return m.st.Pre != nil }
+
+// grace is how long after the arming the outdoor sensors do not count yet.
+func (m *machine) grace() time.Duration {
+	return max(PrealarmGrace, m.cfg.ExitDelay.Full.Std())
+}
+
+// watchOutdoors begins the watch of the outdoor sensors when the area becomes armed at full
+// protection. They count from a while later on - whoever armed the area leaves past them - and
+// one that is active at this moment counts once it was inactive.
+func (m *machine) watchOutdoors() {
+	m.st.Pre = nil
+	if m.st.Level != model.LevelFull {
+		return
+	}
+	m.st.Pre = &Prealarm{From: m.now.Add(m.grace())}
+	for i := range m.cfg.Sensors {
+		s := &m.cfg.Sensors[i]
+		if rt := m.rt.sensors[s.Datapoint.String()]; s.Kind == model.KindOutdoor && rt != nil && rt.active {
+			m.st.Tripped = insert(m.st.Tripped, s.Datapoint.String())
+		}
+	}
+}
+
+func (m *machine) seen(datapoint string) Seen { return m.st.Pre.Seen[datapoint] }
+
+func (m *machine) setSeen(datapoint string, seen Seen) {
+	p := m.st.Pre
+	if seen == (Seen{}) {
+		delete(p.Seen, datapoint)
+		if len(p.Seen) == 0 {
+			p.Seen = nil
+		}
+		return
+	}
+	if p.Seen == nil {
+		p.Seen = map[string]Seen{}
+	}
+	p.Seen[datapoint] = seen
+}
+
+// outdoor takes what an outdoor sensor of a device reports.
+func (m *machine) outdoor(s *model.Sensor, active, rising, first bool) {
+	if !m.away() {
+		return
+	}
+	dp := s.Datapoint.String()
+	if !active {
+		if seen := m.seen(dp); !seen.Since.IsZero() {
+			seen.Since = time.Time{}
+			m.setSeen(dp, seen)
+		}
+		return
+	}
+	// active before the outdoor sensors counted, or counted before a restart: not again
+	if !rising || m.now.Before(m.st.Pre.From) || (first && contains(m.st.Tripped, dp)) {
+		if rising {
+			m.st.Tripped = insert(m.st.Tripped, dp)
+		}
+		return
+	}
+	m.st.Tripped = insert(m.st.Tripped, dp)
+	m.activate(s)
+}
+
+// hook takes a call of a webhook sensor: active from now for WebhookHold. A call while it is
+// active holds it active for longer and is no new activation.
+func (m *machine) hook(datapoint string) {
+	s := m.cfg.Sensor(datapoint)
+	if s == nil || !s.IsWebhook() {
+		return
+	}
+	rt := m.rt.sensors[datapoint]
+	if rt == nil {
+		rt = &sensorRT{}
+		m.rt.sensors[datapoint] = rt
+	}
+	// (when it was called last is shown whether the area is armed or not: the walk test of a camera)
+	rt.known, rt.last = true, m.now
+	if !m.away() || m.now.Before(m.st.Pre.From) {
+		return
+	}
+	seen := m.seen(datapoint)
+	hold := m.now.Add(WebhookHold)
+	if !seen.Hold.IsZero() {
+		// the state is written when the time it holds moves on by a quarter, not at every call
+		if hold.Sub(seen.Hold) >= WebhookHold/4 {
+			seen.Hold = hold
+			m.setSeen(datapoint, seen)
+		}
+		return
+	}
+	seen.Hold = hold
+	m.setSeen(datapoint, seen)
+	m.activate(s)
+}
+
+// activate counts an outdoor sensor that became active: with another one inside the window -
+// where the area says so - it is an alarm, else a pre-alarm.
+func (m *machine) activate(s *model.Sensor) {
+	dp := s.Datapoint.String()
+	pre := m.cfg.Prealarm
+	seen := m.seen(dp)
+	seen.Last, seen.Since = m.now, m.now
+	m.setSeen(dp, seen)
+	if pre.Escalate {
+		for other, o := range m.st.Pre.Seen {
+			if other != dp && !o.Last.IsZero() && m.now.Sub(o.Last) <= pre.Window.Std() {
+				m.escalate(s, "a second outdoor sensor within "+pre.Window.String())
+				return
+			}
+		}
+	}
+	p := m.st.Pre
+	if m.now.Before(p.Quiet) {
+		// one runs, or the cooldown after it: nothing new
+		return
+	}
+	before := m.desired()
+	p.Running = true
+	p.Until = m.now.Add(m.cfg.PrealarmTime().Std())
+	p.Quiet = p.Until.Add(pre.Cooldown.Std())
+	p.Sensor, p.Datapoint, p.At = s.Label(), dp, m.now
+	m.entry(LogPrealarm, Source{}, "", []string{s.Label()}, "")
+	m.sync(before)
+}
+
+// escalate makes a burglar alarm of what the outdoor sensors saw. What was counted for it is
+// not counted again: the next alarm needs new activations.
+func (m *machine) escalate(s *model.Sensor, why string) {
+	for dp, seen := range m.st.Pre.Seen {
+		seen.Last, seen.Since = time.Time{}, time.Time{}
+		m.setSeen(dp, seen)
+	}
+	m.entry(LogPrealarmAlarm, Source{}, "", []string{s.Label()}, why)
+	m.endEntryDelay()
+	m.trigger(model.AlarmIntrusion, m.cfg.Silent, s.Label(), s.Datapoint.String(), "pre-alarm: "+why)
+}
+
+// tickPre is the pre-alarm's share of time passing: a webhook's hold ends, a sensor has been
+// active for as long as the area takes for an alarm, the pre-alarm's outputs go off.
+func (m *machine) tickPre() {
+	p := m.st.Pre
+	if p == nil {
+		return
+	}
+	dps := make([]string, 0, len(p.Seen))
+	for dp := range p.Seen {
+		dps = append(dps, dp)
+	}
+	sort.Strings(dps)
+	pre := m.cfg.Prealarm
+	for _, dp := range dps {
+		seen := m.seen(dp)
+		if !seen.Hold.IsZero() && m.due(seen.Hold) {
+			seen.Hold, seen.Since = time.Time{}, time.Time{}
+			m.setSeen(dp, seen)
+		}
+		if s := m.cfg.Sensor(dp); s != nil && pre.Escalate && pre.Sustain > 0 && !seen.Since.IsZero() && m.due(seen.Since.Add(pre.Sustain.Std())) {
+			m.escalate(s, "active for "+pre.Sustain.String())
+		}
+	}
+	if p.Running && m.due(p.Until) {
+		before := m.desired()
+		p.Running = false
+		m.entry(LogPrealarmEnd, Source{}, "", nil, "")
+		m.sync(before)
+	}
+}
+
 // --- sensors and devices ---
 
 func (m *machine) sensor(datapoint string, value any) {
@@ -696,12 +901,23 @@ func (m *machine) sensor(datapoint string, value any) {
 		rt = &sensorRT{}
 		m.rt.sensors[datapoint] = rt
 	}
+	// a webhook has no value: it is called (EvHook)
+	if s.IsWebhook() {
+		return
+	}
 	active := s.IsActive(value)
 	first := !rt.known
 	rising := active && (first || !rt.active)
 	rt.known, rt.active = true, active
 	if !active {
 		m.st.Tripped = remove(m.st.Tripped, datapoint)
+	}
+	if s.Kind == model.KindOutdoor {
+		if rising {
+			rt.last = m.now
+		}
+		m.outdoor(s, active, rising, first)
+		return
 	}
 	if !rising {
 		m.recheck()
@@ -715,6 +931,8 @@ func (m *machine) sensor(datapoint string, value any) {
 	case model.KindPanic:
 		silent = silent || s.Silent
 	case model.KindDoor, model.KindWindow, model.KindMotion, model.KindTamper:
+	case model.KindOutdoor:
+		// (taken above: an outdoor sensor never gets here)
 	}
 	if !s.IsAlways() && (!m.armed() || !s.InLevel(m.st.Level) || !m.watched(s)) {
 		return
@@ -844,7 +1062,8 @@ func (m *machine) supervision(device string, c Condition, on bool) {
 	// keypad that is tampered with blocks itself.
 	var hit *model.Sensor
 	for _, s := range sensors {
-		if m.watched(s) {
+		// (an outdoor sensor's device likewise: it stands in the weather, and in reach)
+		if s.Kind != model.KindOutdoor && m.watched(s) {
 			hit = s
 			break
 		}
@@ -928,6 +1147,18 @@ func (m *machine) clamp() {
 		limit(&e.SoundUntil, m.cfg.AlarmDuration.Std())
 		limit(&e.LightUntil, m.cfg.LightDuration.Std())
 	}
+	if p := m.st.Pre; p != nil {
+		pre := m.cfg.Prealarm
+		limit(&p.From, m.grace())
+		limit(&p.Until, m.cfg.PrealarmTime().Std())
+		limit(&p.Quiet, m.cfg.PrealarmTime().Std()+pre.Cooldown.Std())
+		for dp, seen := range p.Seen {
+			limit(&seen.Hold, WebhookHold)
+			limit(&seen.Last, 0)
+			limit(&seen.Since, 0)
+			p.Seen[dp] = seen
+		}
+	}
 }
 
 func (m *machine) tick() {
@@ -944,6 +1175,7 @@ func (m *machine) tick() {
 		}
 	case ModeDisarmed, ModeArmed:
 	}
+	m.tickPre()
 	e := m.st.Episode
 	if e == nil {
 		return
@@ -982,6 +1214,20 @@ func (m *machine) next() time.Time {
 			earlier(e.LightUntil)
 		}
 	}
+	if p := m.st.Pre; p != nil {
+		if p.Running {
+			earlier(p.Until)
+		}
+		pre := m.cfg.Prealarm
+		for _, seen := range p.Seen {
+			if !seen.Hold.IsZero() {
+				earlier(seen.Hold)
+			}
+			if pre.Escalate && pre.Sustain > 0 && !seen.Since.IsZero() {
+				earlier(seen.Since.Add(pre.Sustain.Std()))
+			}
+		}
+	}
 	// the end of a test is a deadline too: who watches the area is told that it is over
 	for _, until := range m.rt.tests {
 		if m.now.Before(until) {
@@ -998,6 +1244,10 @@ func (m *machine) resume() {
 		m.entry(LogStateLost, Source{}, "", nil, "")
 	}
 	m.prune()
+	if m.armed() && m.st.Level == model.LevelFull && m.st.Pre == nil {
+		// a state from before there were pre-alarms: the outdoor sensors count from now
+		m.st.Pre = &Prealarm{From: m.now}
+	}
 	m.tick()
 	m.entry(LogResumed, Source{}, "", nil, m.st.Mode.String())
 	// every output is told once: what the tick sent to some of them is part of it
@@ -1037,6 +1287,13 @@ func (m *machine) prune() {
 		tripped = append(tripped, k)
 	}
 	m.st.Tripped = tripped
+	if p := m.st.Pre; p != nil {
+		for dp := range p.Seen {
+			if s := m.cfg.Sensor(dp); s == nil || s.Kind != model.KindOutdoor {
+				delete(p.Seen, dp)
+			}
+		}
+	}
 }
 
 func (m *machine) config(cfg *model.Area) {

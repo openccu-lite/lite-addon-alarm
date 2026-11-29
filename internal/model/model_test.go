@@ -1,6 +1,7 @@
 package model
 
 import (
+	"net/netip"
 	"os"
 	"reflect"
 	"strings"
@@ -27,7 +28,7 @@ func TestCanonicalFile(t *testing.T) {
 	if got := string(EncodeArea(a)); got != string(data) {
 		t.Fatalf("the writer differs from the file:\n%s", got)
 	}
-	if a.Key != "haus" || a.Name != "Haus" || len(a.Sensors) != 6 || len(a.Outputs) != 3 || len(a.Controls) != 6 {
+	if a.Key != "haus" || a.Name != "Haus" || len(a.Sensors) != 8 || len(a.Outputs) != 4 || len(a.Controls) != 6 {
 		t.Fatalf("the area: %+v", a)
 	}
 	door := a.Sensor("HmIP-RF/0000DA498D1234:1/STATE")
@@ -57,6 +58,24 @@ func TestCanonicalFile(t *testing.T) {
 	if k := a.Control("BidCos-RF/OEQ2345678:4/PRESS_SHORT"); k.Action != ActionPanic || k.Label() != "BidCos-RF/OEQ2345678:4/PRESS_SHORT" {
 		t.Fatalf("the panic key: %+v", k)
 	}
+	// the outdoor sensors: a motion detector, and a camera's webhook with its token and the
+	// addresses it may be called from; the lamp in the hall is a pre-alarm output
+	cam := a.Sensor("Webhook/kamera-einfahrt:1/MOTION")
+	if cam == nil || !cam.IsWebhook() || cam.Kind != KindOutdoor || len(cam.Token) != 40 || len(cam.Allow) != 2 || cam.IsAlways() || cam.InLevel(LevelFull) {
+		t.Fatalf("the camera: %+v", cam)
+	}
+	for addr, want := range map[string]bool{"192.168.1.20": true, "192.168.1.21": false, "192.168.30.7": true, "::ffff:192.168.30.7": true, "10.0.0.1": false, "fe80::1": false} {
+		if got := cam.Allows(netip.MustParseAddr(addr)); got != want {
+			t.Errorf("the camera called from %s: %v", addr, got)
+		}
+	}
+	garden := a.Sensor("HmIP-RF/00091F29A51234:1/MOTION")
+	if garden.IsWebhook() || garden.Kind != KindOutdoor || !garden.Allows(netip.MustParseAddr("10.0.0.1")) {
+		t.Fatalf("the garden's detector: %+v", garden)
+	}
+	if !a.Outputs[1].Prealarm || a.Outputs[0].Prealarm || a.Prealarm != (Prealarm{Duration: DefaultPrealarmDuration, Cooldown: DefaultPrealarmCooldown, Window: DefaultPrealarmWindow, Sustain: DefaultPrealarmSustain}) || a.PrealarmTime() != DefaultPrealarmDuration {
+		t.Fatalf("the pre-alarm: %+v", a.Prealarm)
+	}
 	// a clone is its own
 	c := a.Clone()
 	if !reflect.DeepEqual(a, c) {
@@ -67,6 +86,10 @@ func TestCanonicalFile(t *testing.T) {
 	c.Outputs[0].On[0] = AlarmHazard
 	c.Sensors[2].Active[0] = 9.0
 	c.Controls[0].Action = ActionDisarm
+	c.Sensors[7].Allow[0] = "10.0.0.1"
+	if a.Sensors[7].Allow[0] != "192.168.1.20" {
+		t.Fatal("the clone shares a webhook's addresses with the area")
+	}
 	if reflect.DeepEqual(a, c) || a.Outputs[0].Values["X"] != nil || a.Sensors[0].Levels[0] != LevelPerimeter || a.Controls[0].Action != ActionArmFull {
 		t.Fatal("the clone shares with the area")
 	}
@@ -82,7 +105,7 @@ func TestDefaultsAndOrder(t *testing.T) {
 		t.Fatalf("the defaults: %+v", a)
 	}
 	want := "name: Garage\nexit_delay:\n  perimeter: 0s\n  full: 30s\nentry_delay: 30s\nalarm_duration: 3min\nlight_duration: 1h\nalarms_per_arming: 3\n" +
-		"silent: false\nunreachable_is_alarm: false\nrpc_may_arm: false\ncontrols_may_bypass: false\nsensors: []\noutputs: []\ncontrols: []\n"
+		"silent: false\nunreachable_is_alarm: false\nrpc_may_arm: false\ncontrols_may_bypass: false\nprealarm:\n  duration: 5min\n  cooldown: 5min\n  escalate: false\n  window: 2min\n  sustain: 3min\nsensors: []\noutputs: []\ncontrols: []\n"
 	if got := string(EncodeArea(a)); got != want {
 		t.Fatalf("the writer:\n%s", got)
 	}
@@ -97,6 +120,10 @@ silent: true
 unreachable_is_alarm: true
 rpc_may_arm: true
 controls_may_bypass: true
+prealarm:
+  sustain: 0s
+  escalate: true
+  duration: 20s
 sensors:
   - datapoint: A/b:1/C
     name: "- x"
@@ -130,6 +157,9 @@ controls:
 	a, err = DecodeArea("f", "x", []byte(src))
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !a.Prealarm.Escalate || a.Prealarm.Sustain != 0 || a.Prealarm.Duration != Duration(20*time.Second) || a.Prealarm.Window != DefaultPrealarmWindow || a.PrealarmTime() != Duration(20*time.Second) {
+		t.Fatalf("the pre-alarm: %+v", a.Prealarm)
 	}
 	if a.Sensors[0].Always || !a.Sensors[0].IsAlways() || a.Sensors[1].Levels[0] != LevelPerimeter || a.Outputs[0].On[0] != AlarmIntrusion || a.ExitDelay.For(LevelFull) != Duration(90*time.Second) || a.ExitDelay.For(LevelPerimeter) != 0 {
 		t.Fatalf("the area: %+v", a)
@@ -231,13 +261,13 @@ func TestIsActive(t *testing.T) {
 }
 
 func TestKinds(t *testing.T) {
-	want := map[SensorKind]AlarmKind{KindDoor: AlarmIntrusion, KindWindow: AlarmIntrusion, KindMotion: AlarmIntrusion, KindTamper: AlarmTamper, KindHazard: AlarmHazard, KindPanic: AlarmPanic, "x": AlarmIntrusion}
+	want := map[SensorKind]AlarmKind{KindOutdoor: AlarmIntrusion, KindDoor: AlarmIntrusion, KindWindow: AlarmIntrusion, KindMotion: AlarmIntrusion, KindTamper: AlarmTamper, KindHazard: AlarmHazard, KindPanic: AlarmPanic, "x": AlarmIntrusion}
 	for k, a := range want {
 		if k.Alarm() != a {
 			t.Errorf("%s raises %s", k, k.Alarm())
 		}
 	}
-	if len(SensorKinds) != 6 || len(AlarmKinds) != 4 || len(OutputTypes) != 3 || len(Levels) != 2 {
+	if len(SensorKinds) != 7 || len(AlarmKinds) != 4 || len(OutputTypes) != 4 || len(Levels) != 2 {
 		t.Error("the lists")
 	}
 }
@@ -316,6 +346,24 @@ func TestCheckSet(t *testing.T) {
 	// a key may be a control device of several areas - one press arms the house and the garage -
 	// but not a control device here and a sensor there, whichever of its presses each names
 	set[1].Outputs = nil
+	// a webhook's token is one sensor's in the whole system, and a webhook that two areas have
+	// has one token
+	hook := func(id, token string) Sensor {
+		return Sensor{Datapoint: Ref{WebhookInterface, id + ":1", WebhookParam}, Kind: KindOutdoor, Token: strings.Repeat(token, 32)}
+	}
+	set[3].Sensors, set[4].Sensors = []Sensor{hook("cam", "a")}, []Sensor{hook("cam", "a"), hook("hof", "b")}
+	if err := CheckSet(set); err != nil {
+		t.Fatalf("a webhook of two areas: %v", err)
+	}
+	set[5].Sensors = []Sensor{hook("garten", "b")}
+	if err := CheckSet(set); err == nil || !strings.Contains(err.Error(), "the webhooks Webhook/hof:1/MOTION and Webhook/garten:1/MOTION have the same token") {
+		t.Fatalf("one token, two webhooks: %v", err)
+	}
+	set[5].Sensors = []Sensor{hook("cam", "c")}
+	if err := CheckSet(set); err == nil || !strings.Contains(err.Error(), "the webhook Webhook/cam:1/MOTION has two tokens") {
+		t.Fatalf("one webhook, two tokens: %v", err)
+	}
+	set[3].Sensors, set[4].Sensors, set[5].Sensors = nil, nil, nil
 	key := Control{Datapoint: Ref{"A", "k:1", "PRESS_SHORT"}, Action: ActionArmFull}
 	set[0].Controls, set[1].Controls = []Control{key}, []Control{key}
 	if err := CheckSet(set); err != nil {

@@ -10,16 +10,17 @@ import (
 
 // The keys of the file, in the order the writer has them.
 var (
-	areaKeys = []string{"name", "exit_delay", "entry_delay", "alarm_duration", "light_duration", "alarms_per_arming", "silent", "unreachable_is_alarm", "rpc_may_arm", "controls_may_bypass", "sensors", "outputs", "controls"}
+	areaKeys = []string{"name", "exit_delay", "entry_delay", "alarm_duration", "light_duration", "alarms_per_arming", "silent", "unreachable_is_alarm", "rpc_may_arm", "controls_may_bypass", "prealarm", "sensors", "outputs", "controls"}
 	// formerKeys are the names two switches had before control devices existed. A file that
 	// still says them is read: rpc_may_disarm (clients might disarm, silence and acknowledge;
 	// they might always arm) as rpc_may_arm, programs_may_bypass as controls_may_bypass. The
 	// writer only knows the names of today.
-	formerKeys  = map[string]string{"rpc_may_disarm": "rpc_may_arm", "programs_may_bypass": "controls_may_bypass"}
-	exitKeys    = []string{"perimeter", "full"}
-	sensorKeys  = []string{"datapoint", "name", "kind", "levels", "entry_delay", "always", "may_be_open", "silent", "active"}
-	outputKeys  = []string{"channel", "name", "type", "on", "not_when_silent", "confirm", "values"}
-	controlKeys = []string{"datapoint", "name", "action"}
+	formerKeys   = map[string]string{"rpc_may_disarm": "rpc_may_arm", "programs_may_bypass": "controls_may_bypass"}
+	exitKeys     = []string{"perimeter", "full"}
+	prealarmKeys = []string{"duration", "cooldown", "escalate", "window", "sustain"}
+	sensorKeys   = []string{"datapoint", "name", "kind", "levels", "entry_delay", "always", "may_be_open", "silent", "active", "token", "allow"}
+	outputKeys   = []string{"channel", "name", "type", "on", "not_when_silent", "confirm", "prealarm", "values"}
+	controlKeys  = []string{"datapoint", "name", "action"}
 )
 
 // EncodeArea writes an area's file: the one form of record. Every setting of the area is
@@ -39,6 +40,12 @@ func EncodeArea(a *Area) []byte {
 	e.kv(0, false, "unreachable_is_alarm", strconv.FormatBool(a.UnreachableIsAlarm))
 	e.kv(0, false, "rpc_may_arm", strconv.FormatBool(a.RPCMayArm))
 	e.kv(0, false, "controls_may_bypass", strconv.FormatBool(a.ControlsMayBypass))
+	e.key(0, false, "prealarm")
+	e.kv(2, false, "duration", a.Prealarm.Duration.String())
+	e.kv(2, false, "cooldown", a.Prealarm.Cooldown.String())
+	e.kv(2, false, "escalate", strconv.FormatBool(a.Prealarm.Escalate))
+	e.kv(2, false, "window", a.Prealarm.Window.String())
+	e.kv(2, false, "sustain", a.Prealarm.Sustain.String())
 	if len(a.Sensors) == 0 {
 		e.kv(0, false, "sensors", "[]")
 	} else {
@@ -75,6 +82,15 @@ func EncodeArea(a *Area) []byte {
 				e.line(6, "- "+item(v))
 			}
 		}
+		if s.Token != "" {
+			e.kv(4, false, "token", str(s.Token))
+		}
+		if len(s.Allow) > 0 {
+			e.key(4, false, "allow")
+			for _, v := range s.Allow {
+				e.line(6, "- "+item(v))
+			}
+		}
 	}
 	if len(a.Outputs) == 0 {
 		e.kv(0, false, "outputs", "[]")
@@ -88,15 +104,20 @@ func EncodeArea(a *Area) []byte {
 			e.kv(4, false, "name", str(o.Name))
 		}
 		e.kv(4, false, "type", string(o.Type))
-		e.key(4, false, "on")
-		for _, k := range o.On {
-			e.line(6, "- "+string(k))
+		if len(o.On) > 0 {
+			e.key(4, false, "on")
+			for _, k := range o.On {
+				e.line(6, "- "+string(k))
+			}
 		}
 		if o.NotWhenSilent {
 			e.kv(4, false, "not_when_silent", "true")
 		}
 		if o.Confirm {
 			e.kv(4, false, "confirm", "true")
+		}
+		if o.Prealarm {
+			e.kv(4, false, "prealarm", "true")
 		}
 		if len(o.Values) > 0 {
 			e.key(4, false, "values")
@@ -190,6 +211,29 @@ func DecodeArea(file, key string, data []byte) (*Area, error) {
 			return nil, err
 		}
 	}
+	if n := f.get("prealarm"); n != nil {
+		x, err := d.mapping(n, "prealarm")
+		if err != nil {
+			return nil, err
+		}
+		for _, p := range []struct {
+			key string
+			to  *Duration
+		}{{"duration", &a.Prealarm.Duration}, {"cooldown", &a.Prealarm.Cooldown}, {"window", &a.Prealarm.Window}, {"sustain", &a.Prealarm.Sustain}} {
+			if !x.has(p.key) {
+				continue
+			}
+			if *p.to, err = x.duration(p.key); err != nil {
+				return nil, err
+			}
+		}
+		if a.Prealarm.Escalate, err = x.boolean("escalate", false); err != nil {
+			return nil, err
+		}
+		if err := x.done("prealarm", prealarmKeys...); err != nil {
+			return nil, err
+		}
+	}
 	// a file from before the control devices: its two switches under their former names
 	for _, p := range []struct {
 		key string
@@ -273,12 +317,12 @@ func (d *decoder) sensor(n *yaml.Node) (*Sensor, error) {
 	if s.Name, err = f.str("name"); err != nil {
 		return nil, err
 	}
-	kind, err := f.word("kind", "door", "window", "motion", "tamper", "hazard", "panic")
+	kind, err := f.word("kind", "door", "window", "motion", "tamper", "hazard", "panic", "outdoor")
 	if err != nil {
 		return nil, err
 	}
 	if !f.has("kind") {
-		return nil, d.errf(n, "a sensor needs its kind (door, window, motion, tamper, hazard or panic)")
+		return nil, d.errf(n, "a sensor needs its kind (door, window, motion, tamper, hazard, panic or outdoor)")
 	}
 	s.Kind = SensorKind(kind)
 	levels, err := d.words(f, "levels", "perimeter", "full")
@@ -309,6 +353,24 @@ func (d *decoder) sensor(n *yaml.Node) (*Sensor, error) {
 			return nil, err
 		}
 		s.Active = append(s.Active, v)
+	}
+	if s.Token, err = f.str("token"); err != nil {
+		return nil, err
+	}
+	if items, err = f.list("allow"); err != nil {
+		return nil, err
+	}
+	if len(items) > MaxAllow {
+		return nil, d.errf(f.vals["allow"], "at most %d addresses and ranges in allow", MaxAllow)
+	}
+	for _, it := range items {
+		if err := d.scalarNode(it, "an entry of allow"); err != nil {
+			return nil, err
+		}
+		if !isString(it) {
+			return nil, d.errf(it, "an entry of allow must be text: an address or a range")
+		}
+		s.Allow = append(s.Allow, it.Value)
 	}
 	if err := f.done("a sensor", sensorKeys...); err != nil {
 		return nil, err
@@ -367,7 +429,7 @@ func (d *decoder) output(n *yaml.Node) (*Output, error) {
 	if o.Name, err = f.str("name"); err != nil {
 		return nil, err
 	}
-	typ, err := f.word("type", "siren", "light", "switch")
+	typ, err := f.word("type", "siren", "light", "switch", "player")
 	if err != nil {
 		return nil, err
 	}
@@ -386,6 +448,9 @@ func (d *decoder) output(n *yaml.Node) (*Output, error) {
 		return nil, err
 	}
 	if o.Confirm, err = f.boolean("confirm", false); err != nil {
+		return nil, err
+	}
+	if o.Prealarm, err = f.boolean("prealarm", false); err != nil {
 		return nil, err
 	}
 	if n := f.get("values"); n != nil {

@@ -204,7 +204,7 @@ func TestEntryDelayOverIsAnAlarm(t *testing.T) {
 	w.Advance(time.Nanosecond)
 	want(t, w, "TRIGGERED")
 	wantCmds := harness.Siren + " signal acoustic+optical for 3min; " + harness.Lamp + " signal optical for 1h; " +
-		harness.Relay + " signal acoustic for 3min; " + harness.Strobe + " signal acoustic+optical for 3min"
+		harness.Relay + " signal acoustic for 3min; " + harness.Strobe + " signal acoustic+optical for 3min; " + harness.Player + " signal acoustic for 3min"
 	if got := taken(w); got != wantCmds {
 		t.Fatalf("commands:\n%s\nwant\n%s", got, wantCmds)
 	}
@@ -217,7 +217,7 @@ func TestEntryDelayOverIsAnAlarm(t *testing.T) {
 	want(t, w, "TRIGGERED")
 	w.Advance(time.Nanosecond)
 	want(t, w, "ARMED_PERIMETER")
-	wantCmds = harness.Siren + " signal optical for 57min; " + harness.Relay + " stop; " + harness.Strobe + " signal optical for 57min"
+	wantCmds = harness.Siren + " signal optical for 57min; " + harness.Relay + " stop; " + harness.Strobe + " signal optical for 57min; " + harness.Player + " stop"
 	if got := taken(w); got != wantCmds {
 		t.Fatalf("commands:\n%s\nwant\n%s", got, wantCmds)
 	}
@@ -280,7 +280,7 @@ func TestSilenceStopsEverythingAndNothingStartsAgain(t *testing.T) {
 	want(t, w, "TRIGGERED")
 	taken(w)
 	must(t, w.Engine.Silence(haus, harness.User))
-	if got := taken(w); got != harness.Siren+" stop; "+harness.Lamp+" stop; "+harness.Relay+" stop; "+harness.Strobe+" stop" {
+	if got := taken(w); got != harness.Siren+" stop; "+harness.Lamp+" stop; "+harness.Relay+" stop; "+harness.Strobe+" stop; "+harness.Player+" stop" {
 		t.Fatalf("commands: %s", got)
 	}
 	// the area shows the alarm until the alarm duration is over, silenced
@@ -307,7 +307,7 @@ func TestSilenceStopsEverythingAndNothingStartsAgain(t *testing.T) {
 	// silence with nothing running still sends the stops
 	taken(w)
 	must(t, w.Engine.Silence(haus, harness.User))
-	if got := taken(w); strings.Count(got, "stop") != 4 {
+	if got := taken(w); strings.Count(got, "stop") != 5 {
 		t.Fatalf("commands: %s", got)
 	}
 }
@@ -319,7 +319,7 @@ func TestDisarmDuringAnAlarmKeepsTheMemory(t *testing.T) {
 	taken(w)
 	must(t, w.Engine.Disarm(haus, harness.User))
 	want(t, w, "DISARMED")
-	wantCmds := harness.Siren + " stop; " + harness.Lamp + " stop; " + harness.Relay + " stop; " + harness.Strobe + " stop; " + harness.Siren + " confirm disarmed for 3s"
+	wantCmds := harness.Siren + " stop; " + harness.Lamp + " stop; " + harness.Relay + " stop; " + harness.Strobe + " stop; " + harness.Player + " stop; " + harness.Siren + " confirm disarmed for 3s"
 	if got := taken(w); got != wantCmds {
 		t.Fatalf("commands: %s", got)
 	}
@@ -329,7 +329,7 @@ func TestDisarmDuringAnAlarmKeepsTheMemory(t *testing.T) {
 	// a disarm of a disarmed area still stops everything, and says nothing more
 	n := len(w.Log(haus))
 	must(t, w.Engine.Disarm(haus, harness.User))
-	if got := taken(w); strings.Count(got, "stop") != 4 || strings.Contains(got, "confirm") || len(w.Log(haus)) != n {
+	if got := taken(w); strings.Count(got, "stop") != 5 || strings.Contains(got, "confirm") || len(w.Log(haus)) != n {
 		t.Fatalf("a second disarm: %s", got)
 	}
 }
@@ -427,7 +427,7 @@ func TestSilentAlarm(t *testing.T) {
 	// the loud key after it: now it sounds, for what is left of the alarm duration
 	w.Advance(60 * time.Second)
 	w.Sensor(harness.PanicKey, true)
-	wantCmds = harness.Siren + " signal acoustic+optical for 2min; " + harness.Strobe + " signal acoustic+optical for 2min"
+	wantCmds = harness.Siren + " signal acoustic+optical for 2min; " + harness.Strobe + " signal acoustic+optical for 2min; " + harness.Player + " signal acoustic for 2min"
 	if got := taken(w); got != wantCmds {
 		t.Fatalf("commands: %s", got)
 	}

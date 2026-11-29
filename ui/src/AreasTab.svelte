@@ -8,7 +8,7 @@
     import HelpLink from './HelpLink.svelte';
     import Icon from './Icon.svelte';
     import NotifyCard from './NotifyCard.svelte';
-    import {checkArea, cloneArea, LIMITS, newArea, span, statusLabel, toneOf, type Area, type AreaConfig, type Overview, type SaveResult} from './model.js';
+    import {checkArea, cloneArea, LIMITS, newArea, newPrealarm, span, statusLabel, toneOf, type Area, type AreaConfig, type Overview, type SaveResult} from './model.js';
 
     let {overview, onsave, onremove}: {overview: Overview; onsave: (cfg: AreaConfig, create: boolean) => Promise<SaveResult>; onremove: (key: string) => Promise<string>} = $props();
 
@@ -28,6 +28,8 @@
 
     function open(area: Area | null) {
         form = area ? cloneArea(area.config) : newArea();
+        // (a file of before the pre-alarm: its defaults)
+        form.prealarm ??= newPrealarm();
         creating = area === null;
         lightMinutes = Math.round(form.light_duration / 60);
         error = '';
@@ -129,6 +131,18 @@
             <label class="alm-check alm-span"><input type="checkbox" bind:checked={form.unreachable_is_alarm} data-testid="area-unreachable" /><span>{t('A watched sensor that becomes unreachable while armed counts as an alarm')}</span></label>
             <label class="alm-check alm-span"><input type="checkbox" bind:checked={form.rpc_may_arm} data-testid="area-rpc" /><span>{t('Allow arming and disarming over lite-rpc: programs, Node-RED, Home Assistant and MQTT may arm, disarm, silence and acknowledge')} <HelpLink topic="interface" /></span></label>
             <label class="alm-check alm-span"><input type="checkbox" bind:checked={form.controls_may_bypass} data-testid="area-bypass" /><span>{t('Control devices may arm anyway while sensors are open (the sensors are bypassed)')} <HelpLink topic="controls" /></span></label>
+
+            <h3 class="alm-span">{t('Pre-alarm')} <HelpLink topic="prealarm" /></h3>
+            <p class="alm-hint alm-span">{t('While the area is armed at full protection, outdoor sensors and cameras switch the outputs marked "at a pre-alarm" on: lights inside, a chime, an announcement. Never a siren\'s sound.')}</p>
+            <label for="area-pre-duration">{t('Pre-alarm duration')}</label>
+            <div class="alm-field"><span class="alm-unitfield"><input id="area-pre-duration" class="hmm-input" type="number" min={LIMITS.preDurationMin} max={LIMITS.preDurationMax} step="1" bind:value={form.prealarm.duration} data-testid="area-pre-duration" /><span>{t('seconds')}</span></span><span class="alm-fielderror" data-testid="area-pre-duration-error">{show('pre_duration')}</span><span class="alm-hint">{t('How long its outputs are on; never longer than the light duration.')}</span></div>
+            <label for="area-pre-cooldown">{t('Pause after a pre-alarm')}</label>
+            <div class="alm-field"><span class="alm-unitfield"><input id="area-pre-cooldown" class="hmm-input" type="number" min="0" max={LIMITS.cooldownMax} step="1" bind:value={form.prealarm.cooldown} data-testid="area-pre-cooldown" /><span>{t('seconds')}</span></span><span class="alm-fielderror">{show('pre_cooldown')}</span><span class="alm-hint">{t('No new pre-alarm starts for this long after one ended.')}</span></div>
+            <label class="alm-check alm-span"><input type="checkbox" bind:checked={form.prealarm.escalate} data-testid="area-pre-escalate" /><span>{t('Becomes an alarm with siren: two different outdoor sensors within the window, or one active for the time below')}</span></label>
+            <label for="area-pre-window">{t('Window for two sensors')}</label>
+            <div class="alm-field"><span class="alm-unitfield"><input id="area-pre-window" class="hmm-input" type="number" min={LIMITS.windowMin} max={LIMITS.windowMax} step="1" disabled={!form.prealarm.escalate} bind:value={form.prealarm.window} data-testid="area-pre-window" /><span>{t('seconds')}</span></span><span class="alm-fielderror">{show('pre_window')}</span></div>
+            <label for="area-pre-sustain">{t('One sensor active for')}</label>
+            <div class="alm-field"><span class="alm-unitfield"><input id="area-pre-sustain" class="hmm-input" type="number" min="0" max={LIMITS.sustainMax} step="1" disabled={!form.prealarm.escalate} bind:value={form.prealarm.sustain} data-testid="area-pre-sustain" /><span>{t('seconds')}</span></span><span class="alm-fielderror">{show('pre_sustain')}</span><span class="alm-hint">{t('0: one sensor alone never makes an alarm.')}</span></div>
         </form>
     {/if}
     {#snippet buttons()}

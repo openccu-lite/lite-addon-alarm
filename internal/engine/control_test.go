@@ -74,7 +74,7 @@ func TestAControlDeviceArmsAndDisarms(t *testing.T) {
 	w.Press(harness.KeyDisarm)
 	want(t, w, "DISARMED")
 	got := taken(w)
-	for _, ch := range []string{harness.Siren, harness.Lamp, harness.Relay, harness.Strobe} {
+	for _, ch := range []string{harness.Siren, harness.Lamp, harness.Relay, harness.Strobe, harness.Player} {
 		if !strings.Contains(got, ch+" stop") {
 			t.Fatalf("%s was not told to stop: %s", ch, got)
 		}

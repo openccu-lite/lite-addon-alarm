@@ -11,9 +11,9 @@ export type Level = 'perimeter' | 'full';
 export type Rights = 'read' | 'operate' | 'admin';
 
 export const LEVELS: readonly Level[] = ['perimeter', 'full'];
-export const SENSOR_KINDS = ['door', 'window', 'motion', 'tamper', 'hazard', 'panic'] as const;
+export const SENSOR_KINDS = ['door', 'window', 'motion', 'tamper', 'hazard', 'panic', 'outdoor'] as const;
 export const ALARM_KINDS = ['intrusion', 'tamper', 'panic', 'hazard'] as const;
-export const OUTPUT_TYPES = ['siren', 'light', 'switch'] as const;
+export const OUTPUT_TYPES = ['siren', 'light', 'switch', 'player'] as const;
 export const CONTROL_ACTIONS = ['arm_full', 'arm_perimeter', 'disarm', 'panic'] as const;
 
 export interface SensorConfig {
@@ -26,6 +26,10 @@ export interface SensorConfig {
     may_be_open: boolean;
     silent: boolean;
     active: (string | number | boolean)[];
+    /** A webhook sensor's secret: the last part of the address a camera calls. Only an administrator is told it. */
+    token?: string;
+    /** The addresses and ranges a webhook sensor may be called from; empty: from anywhere. */
+    allow?: string[];
 }
 
 export interface OutputConfig {
@@ -35,7 +39,18 @@ export interface OutputConfig {
     on: string[];
     not_when_silent: boolean;
     confirm: boolean;
+    /** On at a pre-alarm too. */
+    prealarm: boolean;
     values: Record<string, string | number | boolean>;
+}
+
+/** An area's pre-alarm: how long its outputs are on, the pause after it, and when it becomes an alarm. Seconds. */
+export interface PrealarmConfig {
+    duration: number;
+    cooldown: number;
+    escalate: boolean;
+    window: number;
+    sustain: number;
 }
 
 /** A control device: a key of a remote or a wall button, or a keypad's code - a press, and what it does. */
@@ -58,6 +73,7 @@ export interface AreaConfig {
     unreachable_is_alarm: boolean;
     rpc_may_arm: boolean;
     controls_may_bypass: boolean;
+    prealarm: PrealarmConfig;
     sensors: SensorConfig[];
     outputs: OutputConfig[];
     controls: ControlConfig[];
@@ -136,6 +152,8 @@ export interface Area {
     silenced: boolean;
     alarm_until?: string;
     light_until?: string;
+    /** The pre-alarm that runs, or ran last since the arming. */
+    prealarm?: PrealarmView | null;
     sensors: SensorView[];
     outputs: OutputView[];
     controls: ControlView[];
@@ -143,6 +161,14 @@ export interface Area {
     state_lost: boolean;
     unsaved?: string;
     config: AreaConfig;
+}
+
+export interface PrealarmView {
+    running: boolean;
+    sensor: string;
+    at: string;
+    until?: string;
+    quiet?: string;
 }
 
 export interface LogEntry {
@@ -170,6 +196,8 @@ export interface Overview {
     log: LogEntry[];
     /** The addon that sends messages (lite-addon-notify) is installed on this system. */
     notify?: boolean;
+    /** Where the webhook sensors are called on this system; a sensor's token follows it. */
+    hook_path?: string;
 }
 
 export interface Proposal {
@@ -185,6 +213,8 @@ export interface OutputChoice {
     tones?: string[];
     lights?: string[];
     level?: boolean;
+    /** How many entries an MP3 player's list of sound files has. */
+    sounds?: number;
 }
 
 /** A control device a channel can be: for a keypad's code its number and what the press does. */
@@ -456,6 +486,8 @@ export function sensorKindLabel(kind: string, t: T): string {
             return t('Hazard (smoke, water)');
         case 'panic':
             return t('Panic');
+        case 'outdoor':
+            return t('Outdoor (pre-alarm)');
     }
     return kind;
 }
@@ -476,6 +508,7 @@ export function sensorState(s: SensorView, t: T): SensorState {
             case 'window':
                 return {text: t('open'), look: 'active'};
             case 'motion':
+            case 'outdoor':
                 return {text: t('motion'), look: 'active'};
         }
         return {text: t('active'), look: 'active'};
@@ -497,15 +530,18 @@ export function sensorOptions(cfg: SensorConfig | undefined, t: T): string[] {
 /** An output's switches as the list names them. */
 export function outputOptions(cfg: OutputConfig | undefined, t: T): string[] {
     if (!cfg) return [];
-    return [cfg.confirm && t('confirmation tones'), cfg.not_when_silent && t('not at a silent alarm')].filter((x): x is string => !!x);
+    return [cfg.prealarm && t('at a pre-alarm'), cfg.confirm && t('confirmation tones'), cfg.not_when_silent && t('not at a silent alarm')].filter((x): x is string => !!x);
 }
 
 /** Whether a sensor of a kind is watched in every state without the file saying so. */
 export const alwaysKind = (kind: string) => kind === 'hazard' || kind === 'panic';
 
+/** Whether a sensor of a kind has no levels: always active, or outdoors (counted while armed at full protection). */
+export const levelless = (kind: string) => alwaysKind(kind) || kind === 'outdoor';
+
 /** The levels a new sensor of a kind is watched at. */
 export function defaultLevels(kind: string): string[] {
-    if (alwaysKind(kind)) return [];
+    if (levelless(kind)) return [];
     return kind === 'motion' ? ['full'] : ['perimeter', 'full'];
 }
 
@@ -524,7 +560,78 @@ export function fitSensor(s: SensorConfig): SensorConfig {
         out.may_be_open = false;
     }
     if (out.kind !== 'panic') out.silent = false;
+    if (out.kind === 'outdoor') {
+        out.levels = [];
+        out.always = false;
+        out.entry_delay = false;
+        out.may_be_open = false;
+    }
+    if (isWebhook(out.datapoint)) {
+        out.kind = 'outdoor';
+        out.active = [];
+    } else {
+        delete out.token;
+        delete out.allow;
+    }
     return out;
+}
+
+// --- webhook sensors ---
+
+/** The interface of the webhook sensors: an address a camera calls, not a device's datapoint. */
+export const WEBHOOK = 'Webhook';
+
+export const isWebhook = (datapoint: string) => datapoint.startsWith(WEBHOOK + '/');
+
+const TOKEN_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+
+/** A new random token: 40 characters a camera can put in an address. */
+export function newToken(random: (a: Uint8Array) => Uint8Array = (a) => crypto.getRandomValues(a)): string {
+    // (64 characters: a byte's six lower bits pick one, each equally often)
+    return Array.from(random(new Uint8Array(40)), (b) => TOKEN_CHARS[b & 63]).join('');
+}
+
+/** A webhook sensor's id from its name: "Kamera Einfahrt" becomes "kamera-einfahrt", unique among the taken ones. */
+export function webhookId(name: string, taken: string[]): string {
+    const base =
+        name
+            .toLowerCase()
+            .replace(/ä/g, 'ae')
+            .replace(/ö/g, 'oe')
+            .replace(/ü/g, 'ue')
+            .replace(/ß/g, 'ss')
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '')
+            .slice(0, 40) || 'kamera';
+    let id = base;
+    for (let n = 2; taken.includes(id); n++) id = `${base}-${n}`;
+    return id;
+}
+
+/** A new webhook sensor for a camera: an outdoor sensor with its own token. */
+export function webhookSensor(name: string, taken: string[], token: string): SensorConfig {
+    const id = webhookId(name, taken.filter(isWebhook).map((d) => d.split('/')[1]!.replace(/:1$/, '')));
+    return {datapoint: `${WEBHOOK}/${id}:1/MOTION`, name, kind: 'outdoor', levels: [], entry_delay: false, always: false, may_be_open: false, silent: false, active: [], token, allow: []};
+}
+
+/** The address a camera calls: the system's address, the path, the token. */
+export function hookUrl(origin: string, path: string | undefined, token: string | undefined): string {
+    return path && token ? origin + path + token : '';
+}
+
+/** A webhook sensor's list of addresses as a field writes it: one per line or separated by commas. */
+export function parseAllow(text: string): string[] {
+    return text
+        .split(/[\s,]+/)
+        .map((x) => x.trim())
+        .filter((x) => x !== '');
+}
+
+/** Whether an entry of the list looks like an address or a range (the system checks it again). */
+export function allowEntryOk(entry: string): boolean {
+    const v4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}(\/(3[0-2]|[12]?\d))?$/;
+    const v6 = /^[0-9a-fA-F:]*:[0-9a-fA-F:.]*(\/(12[0-8]|1[01]\d|[1-9]?\d))?$/;
+    return v4.test(entry) || v6.test(entry);
 }
 
 /** A sensor from what the picker proposes for a channel. */
@@ -730,9 +837,17 @@ export function outputTypeLabel(type: string, t: T): string {
             return t('Light');
         case 'switch':
             return t('Switch');
+        case 'player':
+            return t('MP3 player');
     }
     return type;
 }
+
+/** Whether an output type counts as acoustic only: on for the alarm duration at most, never at a silent alarm. */
+export const acousticType = (type: string) => type === 'switch' || type === 'player';
+
+/** The highest sound file number a player is given (its list: the device's own sound, files 1 to 252, random). */
+export const MAX_SOUND = 253;
 
 /** What an output does right now, as one word, and how it looks. */
 export function outputState(o: OutputView, t: T): {text: string; look: 'quiet' | 'active' | 'trouble' | 'test'} {
@@ -751,7 +866,8 @@ export const canTest = (area: Area) => area.status === 'DISARMED' && !area.sound
 /** A new output on a channel, with what its kind usually reacts to. */
 export function newOutput(channel: string, name: string, choice: OutputChoice): OutputConfig {
     const type = choice.types[0] ?? 'switch';
-    return {channel, name, type, on: [...ALARM_KINDS], not_when_silent: false, confirm: false, values: {}};
+    const on = type === 'player' ? ['intrusion', 'panic'] : [...ALARM_KINDS];
+    return {channel, name, type, on, not_when_silent: false, confirm: false, prealarm: false, values: {}};
 }
 
 /** Puts an output's settings right for its type. */
@@ -764,7 +880,11 @@ export function fitOutput(o: OutputConfig): OutputConfig {
     } else {
         delete out.values.LEVEL;
     }
-    if (out.type === 'switch') out.not_when_silent = false;
+    if (out.type !== 'player') {
+        delete out.values.SOUNDFILE;
+        delete out.values.DURATION_VALUE;
+    }
+    if (acousticType(out.type)) out.not_when_silent = false;
     return out;
 }
 
@@ -791,7 +911,19 @@ export const LIMITS = {
     lightMin: 60,
     lightMax: 3600,
     alarmsMax: 10,
+    preDurationMin: 10,
+    preDurationMax: 1800,
+    cooldownMax: 3600,
+    windowMin: 10,
+    windowMax: 600,
+    sustainMin: 30,
+    sustainMax: 1800,
 };
+
+/** The pre-alarm's defaults. */
+export function newPrealarm(): PrealarmConfig {
+    return {duration: 300, cooldown: 300, escalate: false, window: 120, sustain: 180};
+}
 
 /** A new area with the defaults. */
 export function newArea(): AreaConfig {
@@ -807,6 +939,7 @@ export function newArea(): AreaConfig {
         unreachable_is_alarm: false,
         rpc_may_arm: false,
         controls_may_bypass: false,
+        prealarm: newPrealarm(),
         sensors: [],
         outputs: [],
         controls: [],
@@ -834,6 +967,13 @@ export function checkArea(a: AreaConfig, others: string[], t: T): Record<string,
     if (!whole(a.light_duration / 60, LIMITS.lightMin / 60, LIMITS.lightMax / 60)) bad.light_duration = range(LIMITS.lightMin / 60, LIMITS.lightMax / 60);
     else if (a.light_duration < a.alarm_duration) bad.light_duration = t('Not shorter than the alarm duration.');
     if (!whole(a.alarms_per_arming, 1, LIMITS.alarmsMax)) bad.alarms_per_arming = range(1, LIMITS.alarmsMax);
+    const p = a.prealarm;
+    if (!whole(p.duration, LIMITS.preDurationMin, LIMITS.preDurationMax)) bad.pre_duration = range(LIMITS.preDurationMin, LIMITS.preDurationMax);
+    else if (p.duration > a.alarm_duration && a.outputs.some((o) => o.prealarm && acousticType(o.type)))
+        bad.pre_duration = t('Not longer than the alarm duration while a switch or an MP3 player is on at a pre-alarm.');
+    if (!whole(p.cooldown, 0, LIMITS.cooldownMax)) bad.pre_cooldown = range(0, LIMITS.cooldownMax);
+    if (!whole(p.window, LIMITS.windowMin, LIMITS.windowMax)) bad.pre_window = range(LIMITS.windowMin, LIMITS.windowMax);
+    if (!(p.sustain === 0 || whole(p.sustain, LIMITS.sustainMin, LIMITS.sustainMax))) bad.pre_sustain = t('0 (never), or a whole number from {min} to {max}.', {min: LIMITS.sustainMin, max: LIMITS.sustainMax});
     return bad;
 }
 
@@ -933,6 +1073,9 @@ const CATEGORIES: Record<string, LogCategory> = {
     config_changed: 'settings',
     output_test: 'settings',
     resumed: 'settings',
+    prealarm: 'alarm',
+    prealarm_over: 'alarm',
+    prealarm_escalated: 'alarm',
 };
 
 /**
@@ -962,6 +1105,7 @@ export function notifyRules(t: T): NotifyRule[] {
         {id: 'perimeter', what: t('Armed: perimeter'), datapoint: 'STATE', condition: t('is equal to {value}', {value: 2}), priority: 'normal', resolved: false},
         {id: 'disarmed', what: t('Disarmed'), datapoint: 'STATE', condition: t('is equal to {value}', {value: 0}), priority: 'normal', resolved: false},
         {id: 'not-ready', what: t('Not ready for longer than a time you choose (a window left open)'), datapoint: 'READY', condition: t('is false'), priority: 'normal', resolved: true},
+        {id: 'prealarm', what: t('A pre-alarm: somebody outside while nobody is home'), datapoint: 'PREALARM', condition: t('is true'), priority: 'normal', resolved: true},
     ];
 }
 
@@ -1062,8 +1206,23 @@ export function logText(e: LogEntry, t: T): string {
             return t('The state that was kept could not be read');
         case 'config_changed':
             return t('The settings were changed');
+        case 'prealarm':
+            return t('Pre-alarm: {names}', {names});
+        case 'prealarm_over':
+            return t('The pre-alarm is over');
+        case 'prealarm_escalated':
+            return t('The pre-alarm becomes an alarm: {names} ({detail})', {names, detail: escalationText(e.detail ?? '', t)});
     }
     return e.event;
+}
+
+/** Why a pre-alarm became an alarm, in words: "a second outdoor sensor within 2min" or "active for 3min". */
+export function escalationText(detail: string, t: T): string {
+    let m = /^a second outdoor sensor within (.+)$/.exec(detail);
+    if (m) return t('a second outdoor sensor within {time}', {time: m[1]!});
+    m = /^active for (.+)$/.exec(detail);
+    if (m) return t('active for {time}', {time: m[1]!});
+    return detail;
 }
 
 /** Who gave a command: "user:anna" becomes "anna", a control device and an interface client say what they are. */

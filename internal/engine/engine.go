@@ -290,6 +290,12 @@ func (e *Engine) Control(datapoint string) {
 	e.all(Event{Kind: EvControl, Datapoint: datapoint})
 }
 
+// Hook takes a call of a webhook sensor (its datapoint, "Webhook/<id>:1/MOTION"): every area
+// that has it sees it.
+func (e *Engine) Hook(datapoint string) {
+	e.all(Event{Kind: EvHook, Datapoint: datapoint})
+}
+
 // Sensor takes a datapoint's value ("Interface/ADDRESS:CHANNEL/PARAMETER"); every area that
 // has it as a sensor sees it.
 func (e *Engine) Sensor(datapoint string, value any) {

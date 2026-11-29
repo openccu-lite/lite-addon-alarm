@@ -193,8 +193,9 @@ func TestDocuments(t *testing.T) {
 		// every key the writer can write is in the document
 		full := model.NewArea("k", "K")
 		full.Sensors = []model.Sensor{{Datapoint: model.Ref{Interface: "A", Address: "b:1", Param: "C"}, Name: "n", Kind: model.KindDoor, Levels: []model.Level{model.LevelFull}, EntryDelay: true, MayBeOpen: true, Active: []any{1.0}},
-			{Datapoint: model.Ref{Interface: "A", Address: "b:2", Param: "C"}, Kind: model.KindPanic, Silent: true}, {Datapoint: model.Ref{Interface: "A", Address: "b:3", Param: "C"}, Kind: model.KindDoor, Always: true}}
-		full.Outputs = []model.Output{{Channel: "A/c:1", Name: "n", Type: model.OutputSiren, On: []model.AlarmKind{model.AlarmHazard}, NotWhenSilent: true, Confirm: true, Values: map[string]any{"X": 1.0}}}
+			{Datapoint: model.Ref{Interface: "A", Address: "b:2", Param: "C"}, Kind: model.KindPanic, Silent: true}, {Datapoint: model.Ref{Interface: "A", Address: "b:3", Param: "C"}, Kind: model.KindDoor, Always: true},
+			{Datapoint: model.Ref{Interface: model.WebhookInterface, Address: "cam:1", Param: model.WebhookParam}, Kind: model.KindOutdoor, Token: strings.Repeat("t", 40), Allow: []string{"10.0.0.0/8"}}}
+		full.Outputs = []model.Output{{Channel: "A/c:1", Name: "n", Type: model.OutputSiren, On: []model.AlarmKind{model.AlarmHazard}, NotWhenSilent: true, Confirm: true, Prealarm: true, Values: map[string]any{"X": 1.0}}}
 		full.Controls = []model.Control{{Datapoint: model.Ref{Interface: "A", Address: "k:1", Param: "PRESS_SHORT"}, Name: "n", Action: model.ActionDisarm}}
 		if err := full.Check(); err != nil {
 			t.Fatal(err)
@@ -258,7 +259,7 @@ func TestInterfaceDocuments(t *testing.T) {
 		}
 	}
 	// what the datapoints of the interface are called by another addon's rules is in the code once
-	if len(rpciface.ParamNames()) != 11 {
+	if len(rpciface.ParamNames()) != 12 {
 		t.Errorf("the device has %d datapoints: the guide's table and this test follow", len(rpciface.ParamNames()))
 	}
 }
@@ -271,6 +272,7 @@ func TestDeviceDocuments(t *testing.T) {
 		words = append(words, "PRESS_SHORT", "PRESS_LOCK", "PRESS_UNLOCK", "PRESS_LONG")
 		words = append(words, device.ParamAcoustic, device.ParamOptical, device.ParamDurationUnit, device.ParamDurationValue,
 			device.ParamState, device.ParamLevel, device.ParamOnTime, device.AcousticOff, device.OpticalOff, device.DefaultTone, device.DefaultLight,
+			device.ParamSoundfile, device.ParamRepetitions, device.PlayerRepetitions, device.RepetitionsEndless, "ACOUSTIC_SIGNAL_VIRTUAL_RECEIVER",
 			"SABOTAGE", "ERROR", "ERROR_SABOTAGE", "UNREACH", "LOW_BAT", "LOWBAT", "rpc:operate")
 		for _, tone := range device.Tones {
 			a, o := device.ToneEntries(tone)

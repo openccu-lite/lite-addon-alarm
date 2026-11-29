@@ -19,10 +19,13 @@ What changed is in the [changelog](CHANGELOG.md).
 - Two levels: **perimeter** (at home - doors and windows) and **full protection** (away - all
   sensors).
 - Sensors: door, window, motion, tamper, hazard (smoke, water), panic.
+- Pre-alarm: at full protection, outdoor sensors and cameras (through a webhook) switch on a light, a
+  chime or an announcement before anybody is inside - never a siren; where wanted, two of them make it
+  an alarm. The webhook's address is outside the login: the token in it is the key.
 - Control devices: keys of remote controls and wall buttons and the codes of a keypad arm and disarm
   an area - always, without a program. Software that speaks to the system (programs, Node-RED, Home
   Assistant, MQTT) only where a switch of the area allows it.
-- Outputs: siren, light, switch. Each is switched on with a time limit; a siren can always be
+- Outputs: siren, light, switch, MP3 player. Each is switched on with a time limit; a siren can always be
   silenced.
 - A restart or a power cut changes nothing about an area's state.
 

@@ -1,5 +1,29 @@
 # Changelog
 
+## [1.0.0-dev.1] - 2026-11-30
+
+- **Pre-alarm:** while an area is armed at full protection, outdoor sensors - motion detectors
+  outside and cameras that call a webhook - switch on the outputs marked "at a pre-alarm": lights
+  inside, a chime, an announcement. A siren never sounds for it. Its duration and a pause after it
+  are set per area; disarming and "Silence siren" end it. Optionally (off by default) two different
+  outdoor sensors within a window, or one that stays active, make it an ordinary burglar alarm with
+  siren. The dashboard shows a running pre-alarm, the log has its start, end and escalation, and the
+  area's device has the datapoint `PREALARM` for a message by Notify.
+- **Cameras as sensors (webhooks):** a camera that can call an address when it sees somebody
+  (Reolink, UniFi Protect, Synology Surveillance Station; Frigate through a flow) gets a sensor with
+  an address of its own, `/hooks/alarm/<token>`. The address is outside the system's login - the
+  token is the credential; the page copies it and makes a new token. A list of addresses and ranges
+  limits where it may be called from; other callers are refused and logged.
+- **MP3 player as an output:** the HmIP-MP3P plays a sound file - a siren sound, a chime, an
+  announcement - at an alarm and, where wanted, at a pre-alarm: the file's number, the volume and a
+  duration of its own. Like every output it is switched on with a time limit, and its sound is never
+  repeated endlessly. Built on the device's description; not yet heard on a real one.
+- The documents explain the pre-alarm, the webhook (and that it is outside the login) and the MP3
+  player, in German and English.
+
+A state file written by this version while an area is armed at full protection is not read by
+1.0.0-dev.0: going back to it while armed starts the area disarmed, and says so.
+
 ## [1.0.0-dev.0] - 2026-11-29
 
 The first pre-release: an alarm system for openccu-lite as an addon. It is a development version -

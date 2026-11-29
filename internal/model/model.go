@@ -5,6 +5,7 @@ package model
 import (
 	"fmt"
 	"math"
+	"net/netip"
 	"regexp"
 	"sort"
 	"strconv"
@@ -39,6 +40,16 @@ const (
 	// output carries.
 	MaxActive = 16
 	MaxValues = 16
+	// The pre-alarm's times: how long its outputs are on, how long no new one starts after
+	// it, within which time a second outdoor sensor makes it an alarm, and how long one sensor
+	// must stay active to do so (0: it never does).
+	MinPrealarmDuration = Duration(10 * time.Second)
+	MaxPrealarmDuration = Duration(30 * time.Minute)
+	MaxPrealarmCooldown = Duration(time.Hour)
+	MinPrealarmWindow   = Duration(10 * time.Second)
+	MaxPrealarmWindow   = Duration(10 * time.Minute)
+	MinPrealarmSustain  = Duration(30 * time.Second)
+	MaxPrealarmSustain  = Duration(30 * time.Minute)
 	// MaxFile is the size of a file the reader takes.
 	MaxFile = 256 << 10
 )
@@ -51,7 +62,18 @@ const (
 	DefaultAlarmDuration      = Duration(180 * time.Second)
 	DefaultLightDuration      = MaxLightDuration
 	DefaultAlarmsPerArming    = 3
+	DefaultPrealarmDuration   = Duration(5 * time.Minute)
+	DefaultPrealarmCooldown   = Duration(5 * time.Minute)
+	DefaultPrealarmWindow     = Duration(2 * time.Minute)
+	DefaultPrealarmSustain    = Duration(3 * time.Minute)
 )
+
+// WebhookInterface is the interface name of a sensor that is no device of the system but an
+// address a camera calls: "Webhook/<id>:1/MOTION". Such a sensor carries its secret (Token).
+const WebhookInterface = "Webhook"
+
+// WebhookParam is the parameter of every webhook sensor's datapoint.
+const WebhookParam = "MOTION"
 
 // Level is one of the two armed levels.
 type Level string
@@ -76,10 +98,14 @@ const (
 	KindTamper SensorKind = "tamper"
 	KindHazard SensorKind = "hazard"
 	KindPanic  SensorKind = "panic"
+	// KindOutdoor is a sensor outside the house - an outdoor motion detector, a camera that
+	// calls a webhook. It raises no alarm but a pre-alarm (Voralarm), and only while the area
+	// is armed at full protection.
+	KindOutdoor SensorKind = "outdoor"
 )
 
 // SensorKinds lists the kinds.
-var SensorKinds = []SensorKind{KindDoor, KindWindow, KindMotion, KindTamper, KindHazard, KindPanic}
+var SensorKinds = []SensorKind{KindDoor, KindWindow, KindMotion, KindTamper, KindHazard, KindPanic, KindOutdoor}
 
 // AlarmKind says what an alarm is about.
 type AlarmKind string
@@ -98,7 +124,8 @@ var AlarmKinds = []AlarmKind{AlarmIntrusion, AlarmTamper, AlarmPanic, AlarmHazar
 // Alarm answers the kind of alarm a sensor of this kind raises.
 func (k SensorKind) Alarm() AlarmKind {
 	switch k {
-	case KindDoor, KindWindow, KindMotion:
+	case KindDoor, KindWindow, KindMotion, KindOutdoor:
+		// (an outdoor sensor raises a pre-alarm; the alarm it can become is a burglar alarm)
 		return AlarmIntrusion
 	case KindTamper:
 		return AlarmTamper
@@ -133,15 +160,33 @@ type OutputType string
 
 // The output types: a siren sounds for the alarm duration and shows its optical signal until
 // the disarm (at most the light duration); a light is on until the disarm (at most the light
-// duration); a switch is on for the alarm duration and counts as acoustic.
+// duration); a switch is on for the alarm duration and counts as acoustic; a player (an MP3
+// player) plays its sound for the alarm duration - or its own, shorter one - and counts as
+// acoustic too.
 const (
 	OutputSiren  OutputType = "siren"
 	OutputLight  OutputType = "light"
 	OutputSwitch OutputType = "switch"
+	OutputPlayer OutputType = "player"
 )
 
 // OutputTypes lists the output types.
-var OutputTypes = []OutputType{OutputSiren, OutputLight, OutputSwitch}
+var OutputTypes = []OutputType{OutputSiren, OutputLight, OutputSwitch, OutputPlayer}
+
+// Acoustic says whether the output type counts as acoustic only: on for the alarm duration at
+// most, never at a silent alarm.
+func (t OutputType) Acoustic() bool { return t == OutputSwitch || t == OutputPlayer }
+
+// The values of a player: its sound file's number (0 is the device's own sound), its volume
+// and its own duration in seconds.
+const (
+	PlayerSound    = "SOUNDFILE"
+	PlayerVolume   = "LEVEL"
+	PlayerDuration = "DURATION_VALUE"
+	// MaxSound is the highest sound file number a player is given: the device's list has 252
+	// files, then "random".
+	MaxSound = 253
+)
 
 var (
 	refIface = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,31}$`)
@@ -299,9 +344,25 @@ type Area struct {
 	// ControlsMayBypass lets a control device arm although sensors are open (they are bypassed
 	// and named in the log); without it its arming is refused then.
 	ControlsMayBypass bool
-	Sensors           []Sensor
-	Outputs           []Output
-	Controls          []Control
+	// Prealarm is how the area reacts to its outdoor sensors while it is armed at full
+	// protection.
+	Prealarm Prealarm
+	Sensors  []Sensor
+	Outputs  []Output
+	Controls []Control
+}
+
+// Prealarm is the pre-alarm (Voralarm) of an area: an outdoor sensor that becomes active while
+// the area is armed at full protection switches the outputs that say so on for Duration - a
+// light inside, as if somebody were at home - and raises no alarm. After it, no new one starts
+// for Cooldown. With Escalate it becomes a burglar alarm when a second outdoor sensor becomes
+// active within Window of another, or when one stays active for Sustain (0: never by that).
+type Prealarm struct {
+	Duration Duration
+	Cooldown Duration
+	Escalate bool
+	Window   Duration
+	Sustain  Duration
 }
 
 // Control is one control device (Bedienteil): a key of a remote or a wall button, or one code of
@@ -343,7 +404,46 @@ type Sensor struct {
 	// Active lists the values that count as active (bools, numbers, texts). Empty: true and
 	// every number other than 0.
 	Active []any
+	// Token is the secret of a webhook sensor: who knows it can report motion. Other sensors
+	// have none.
+	Token string
+	// Allow lists the addresses a webhook sensor may be called from: single addresses and
+	// ranges ("192.168.1.20", "192.168.1.0/24", "fd00::/8"). Empty: from anywhere.
+	Allow []string
 }
+
+// MaxAllow is how many addresses and ranges a webhook sensor's list holds.
+const MaxAllow = 16
+
+// ParseAllow reads an entry of a webhook sensor's list: an address is the range of itself.
+func ParseAllow(s string) (netip.Prefix, error) {
+	if a, err := netip.ParseAddr(s); err == nil && a.Zone() == "" {
+		return netip.PrefixFrom(a.Unmap(), a.Unmap().BitLen()), nil
+	}
+	p, err := netip.ParsePrefix(s)
+	// (an IPv4 range written as an IPv6 one would never hold the IPv4 address a call comes from)
+	if err != nil || p != p.Masked() || p.Addr().Is4In6() || p.Addr().Zone() != "" {
+		return netip.Prefix{}, fmt.Errorf("%q is neither an address nor a range (like 192.168.1.20 or 192.168.1.0/24)", s)
+	}
+	return p, nil
+}
+
+// Allows says whether a webhook sensor may be called from the address.
+func (s *Sensor) Allows(addr netip.Addr) bool {
+	if len(s.Allow) == 0 {
+		return true
+	}
+	addr = addr.Unmap()
+	for _, e := range s.Allow {
+		if p, err := ParseAllow(e); err == nil && p.Contains(addr) {
+			return true
+		}
+	}
+	return false
+}
+
+// IsWebhook says whether the sensor is an address a camera calls, not a device's datapoint.
+func (s *Sensor) IsWebhook() bool { return s.Datapoint.Interface == WebhookInterface }
 
 // Label is the sensor's name, or its datapoint when it has none.
 func (s *Sensor) Label() string {
@@ -459,6 +559,10 @@ type Output struct {
 	NotWhenSilent bool
 	// Confirm: a siren plays its own tones at arming, disarming and during the delays.
 	Confirm bool
+	// Prealarm: the output is on during a pre-alarm - a light for the pre-alarm's duration, a
+	// switch for at most the alarm duration, a siren with its light signal only (it never
+	// sounds for a pre-alarm).
+	Prealarm bool
 	// Values are the output's own settings (a siren's tone and light pattern), handed to the
 	// device layer as they are.
 	Values map[string]any
@@ -482,6 +586,10 @@ func (o *Output) Reacts(k AlarmKind) bool {
 	return false
 }
 
+// PrealarmTime is how long a pre-alarm's outputs are on: the pre-alarm's duration, and never
+// longer than the area's light duration - no light is on for longer than that.
+func (a *Area) PrealarmTime() Duration { return min(a.Prealarm.Duration, a.LightDuration) }
+
 // NewArea makes an area with the defaults.
 func NewArea(key, name string) *Area {
 	return &Area{
@@ -492,6 +600,7 @@ func NewArea(key, name string) *Area {
 		AlarmDuration:   DefaultAlarmDuration,
 		LightDuration:   DefaultLightDuration,
 		AlarmsPerArming: DefaultAlarmsPerArming,
+		Prealarm:        Prealarm{Duration: DefaultPrealarmDuration, Cooldown: DefaultPrealarmCooldown, Window: DefaultPrealarmWindow, Sustain: DefaultPrealarmSustain},
 	}
 }
 
@@ -532,6 +641,7 @@ func (a *Area) Clone() *Area {
 	for i, s := range a.Sensors {
 		s.Levels = append([]Level(nil), s.Levels...)
 		s.Active = append([]any(nil), s.Active...)
+		s.Allow = append([]string(nil), s.Allow...)
 		c.Sensors[i] = s
 	}
 	c.Outputs = make([]Output, len(a.Outputs))
@@ -602,6 +712,24 @@ func (a *Area) Check() error {
 	if a.LightDuration < a.AlarmDuration {
 		return fmt.Errorf("light_duration must not be shorter than alarm_duration")
 	}
+	for _, c := range []struct {
+		what     string
+		d        Duration
+		min, max Duration
+	}{
+		{"prealarm.duration", a.Prealarm.Duration, MinPrealarmDuration, MaxPrealarmDuration},
+		{"prealarm.cooldown", a.Prealarm.Cooldown, 0, MaxPrealarmCooldown},
+		{"prealarm.window", a.Prealarm.Window, MinPrealarmWindow, MaxPrealarmWindow},
+	} {
+		if err := checkRange(c.what, c.d, c.min, c.max); err != nil {
+			return err
+		}
+	}
+	if a.Prealarm.Sustain != 0 {
+		if err := checkRange("prealarm.sustain", a.Prealarm.Sustain, MinPrealarmSustain, MaxPrealarmSustain); err != nil {
+			return fmt.Errorf("%v, or 0s for never", err)
+		}
+	}
 	if a.AlarmsPerArming < 1 || a.AlarmsPerArming > MaxAlarmsPerArming {
 		return fmt.Errorf("alarms_per_arming must be a whole number from 1 to %d", MaxAlarmsPerArming)
 	}
@@ -656,6 +784,13 @@ func (a *Area) Check() error {
 	}
 	seen = map[string]bool{}
 	for i := range a.Outputs {
+		// a switch or a player counts as a sounder and is never on for longer than the alarm
+		// duration: at a pre-alarm neither
+		if o := &a.Outputs[i]; o.Prealarm && o.Type.Acoustic() && a.Prealarm.Duration > a.AlarmDuration {
+			return fmt.Errorf("output %s: a %s is on for the alarm duration at most, so with it as a pre-alarm output prealarm.duration must not be longer than alarm_duration", o.Channel, o.Type)
+		}
+	}
+	for i := range a.Outputs {
 		o := &a.Outputs[i]
 		what := fmt.Sprintf("output %d", i+1)
 		if err := ParseChannel(o.Channel); err != nil {
@@ -682,7 +817,7 @@ func (s *Sensor) check(what string) error {
 		known = known || k == s.Kind
 	}
 	if !known {
-		return fmt.Errorf("%s: kind %q is not one of door, window, motion, tamper, hazard, panic", what, s.Kind)
+		return fmt.Errorf("%s: kind %q is not one of door, window, motion, tamper, hazard, panic, outdoor", what, s.Kind)
 	}
 	levels := map[Level]bool{}
 	for _, l := range s.Levels {
@@ -699,7 +834,44 @@ func (s *Sensor) check(what string) error {
 		// said twice: the kind says it already
 		s.Always = false
 	}
+	if s.Kind == KindOutdoor {
+		// an outdoor sensor is watched at full protection, and nothing else can be said of it
+		if len(s.Levels) > 0 || s.EntryDelay || s.Always || s.MayBeOpen || s.Silent {
+			return fmt.Errorf("%s: an outdoor sensor is watched at full protection only and has no levels and no switches", what)
+		}
+	}
 	switch {
+	case s.IsWebhook() && s.Kind != KindOutdoor:
+		return fmt.Errorf("%s: a webhook is an outdoor sensor", what)
+	case s.IsWebhook() && (s.Datapoint.Param != WebhookParam || !strings.HasSuffix(s.Datapoint.Address, ":1")):
+		return fmt.Errorf("%s: a webhook's datapoint is %s/<id>:1/%s", what, WebhookInterface, WebhookParam)
+	case s.IsWebhook() && !tokenPattern.MatchString(s.Token):
+		return fmt.Errorf("%s: a webhook needs its token: 32 to 64 letters, digits, - and _", what)
+	case s.IsWebhook() && len(s.Active) > 0:
+		return fmt.Errorf("%s: every call of a webhook counts, active names nothing", what)
+	case !s.IsWebhook() && (s.Token != "" || len(s.Allow) > 0):
+		return fmt.Errorf("%s: token and allow are for a webhook (a datapoint %s/<id>:1/%s)", what, WebhookInterface, WebhookParam)
+	case len(s.Allow) > MaxAllow:
+		return fmt.Errorf("%s: at most %d addresses and ranges in allow", what, MaxAllow)
+	}
+	for i, e := range s.Allow {
+		p, err := ParseAllow(e)
+		if err != nil {
+			return fmt.Errorf("%s: allow: %v", what, err)
+		}
+		// the one writing of an entry: an address as itself, a range with its length
+		s.Allow[i] = p.String()
+		if p.IsSingleIP() {
+			s.Allow[i] = p.Addr().String()
+		}
+		for _, other := range s.Allow[:i] {
+			if other == s.Allow[i] {
+				return fmt.Errorf("%s: allow: %s is there twice", what, other)
+			}
+		}
+	}
+	switch {
+	case s.Kind == KindOutdoor:
 	case s.IsAlways() && len(s.Levels) > 0:
 		return fmt.Errorf("%s: a sensor that is always active has no levels", what)
 	case !s.IsAlways() && len(s.Levels) == 0:
@@ -755,12 +927,12 @@ func (o *Output) check(what string) error {
 		return err
 	}
 	switch o.Type {
-	case OutputSiren, OutputLight, OutputSwitch:
+	case OutputSiren, OutputLight, OutputSwitch, OutputPlayer:
 	default:
-		return fmt.Errorf("%s: type %q is not one of siren, light, switch", what, o.Type)
+		return fmt.Errorf("%s: type %q is not one of siren, light, switch, player", what, o.Type)
 	}
-	if len(o.On) == 0 {
-		return fmt.Errorf("%s: on must name at least one of intrusion, tamper, panic, hazard", what)
+	if len(o.On) == 0 && !o.Prealarm {
+		return fmt.Errorf("%s: on must name at least one of intrusion, tamper, panic, hazard (or prealarm: true)", what)
 	}
 	rank := map[AlarmKind]int{}
 	for i, k := range AlarmKinds {
@@ -780,8 +952,8 @@ func (o *Output) check(what string) error {
 	if o.Confirm && o.Type != OutputSiren {
 		return fmt.Errorf("%s: confirm is for sirens", what)
 	}
-	if o.NotWhenSilent && o.Type == OutputSwitch {
-		return fmt.Errorf("%s: a switch counts as acoustic and is never on at a silent alarm; not_when_silent is for sirens and lights", what)
+	if o.NotWhenSilent && o.Type.Acoustic() {
+		return fmt.Errorf("%s: a %s counts as acoustic and is never on at a silent alarm; not_when_silent is for sirens and lights", what, o.Type)
 	}
 	if len(o.Values) > MaxValues {
 		return fmt.Errorf("%s: at most %d values", what, MaxValues)
@@ -800,6 +972,28 @@ func (o *Output) check(what string) error {
 			}
 		}
 		o.Values[k] = n
+	}
+	if o.Type == OutputPlayer {
+		return o.checkPlayer(what)
+	}
+	return nil
+}
+
+// checkPlayer holds a player's values to what it takes: a sound file's number, a volume above
+// 0, its own duration in whole seconds within the longest an alarm sounds.
+func (o *Output) checkPlayer(what string) error {
+	for k, v := range o.Values {
+		n, isNum := v.(float64)
+		switch {
+		case k == PlayerSound && (!isNum || n < 0 || n > MaxSound || n != math.Trunc(n)):
+			return fmt.Errorf("%s: %s must be a sound file's number from 0 to %d", what, k, MaxSound)
+		case k == PlayerVolume && (!isNum || !(n > 0) || n > 1):
+			return fmt.Errorf("%s: %s (the volume) must be more than 0 and at most 1", what, k)
+		case k == PlayerDuration && (!isNum || n < 1 || n > MaxAlarmDuration.Std().Seconds() || n != math.Trunc(n)):
+			return fmt.Errorf("%s: %s must be whole seconds from 1 to %d", what, k, int(MaxAlarmDuration.Std().Seconds()))
+		case k != PlayerSound && k != PlayerVolume && k != PlayerDuration:
+			return fmt.Errorf("%s: %s is not a value of a player (%s, %s, %s)", what, k, PlayerSound, PlayerVolume, PlayerDuration)
+		}
 	}
 	return nil
 }
@@ -827,6 +1021,24 @@ func CheckSet(areas []*Area) error {
 			owner[ch] = a.Key
 		}
 	}
+	// a webhook's token names one datapoint in the whole system, and a datapoint has one token
+	tokenOf, pointOf := map[string]string{}, map[string]string{}
+	for _, a := range areas {
+		for i := range a.Sensors {
+			s := &a.Sensors[i]
+			if !s.IsWebhook() {
+				continue
+			}
+			dp := s.Datapoint.String()
+			if other, known := pointOf[s.Token]; known && other != dp {
+				return fmt.Errorf("the webhooks %s and %s have the same token", other, dp)
+			}
+			if other, known := tokenOf[dp]; known && other != s.Token {
+				return fmt.Errorf("the webhook %s has two tokens (it is a sensor of two areas: give it the same in both)", dp)
+			}
+			pointOf[s.Token], tokenOf[dp] = dp, s.Token
+		}
+	}
 	sensorOf := map[string]string{}
 	for _, a := range areas {
 		for i := range a.Sensors {
@@ -845,6 +1057,8 @@ func CheckSet(areas []*Area) error {
 	}
 	return nil
 }
+
+var tokenPattern = regexp.MustCompile(`^[A-Za-z0-9_-]{32,64}$`)
 
 var keyPattern = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,46}[a-z0-9])?$`)
 

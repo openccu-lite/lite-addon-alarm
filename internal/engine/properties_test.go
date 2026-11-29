@@ -132,7 +132,7 @@ func noSirenWithoutATimeLimit(s *seen) (bad []string) {
 		}
 	}
 	// a timer waits exactly when a deadline does: nothing runs on without an end
-	_, waiting := deadline(s.after)
+	_, waiting := deadline(s.after, s.area)
 	if p := s.w.Clock.Pending(); (p == 1) != waiting || p > 1 {
 		bad = append(bad, fmt.Sprintf("%d timers with a deadline waiting: %v", p, waiting))
 	}
@@ -379,6 +379,62 @@ func TestPropertyAControlDeviceAlwaysWorks(t *testing.T) {
 	}
 }
 
+// The pre-alarm: it runs only while the area is armed at full protection; a siren never sounds
+// for it - its sound comes only with an alarm, which an outdoor sensor raises only where the
+// area escalates; and without escalation an outdoor sensor never grows the alarm memory.
+func prealarmRules(s *seen) (bad []string) {
+	v := s.after
+	if p := v.Prealarm; p != nil && p.Running && (v.Level != model.LevelFull || (v.Mode != engine.ModeArmed && v.Mode != engine.ModeEntryDelay)) {
+		bad = append(bad, "a pre-alarm runs in "+brief(v))
+	}
+	for _, o := range v.Outputs {
+		if o.Type == model.OutputSiren && o.Acoustic && !o.Testing && !v.Sounding {
+			bad = append(bad, o.Channel+": a siren sounds without an alarm")
+		}
+	}
+	if !s.area.Prealarm.Escalate {
+		for _, a := range outdoorActivations(s) {
+			bad = append(bad, a.Datapoint+": an outdoor sensor raised an alarm without escalation")
+		}
+	}
+	return bad
+}
+
+// outdoorActivations answers the activations the step added to the alarm memory that name an
+// outdoor sensor.
+func outdoorActivations(s *seen) (out []engine.Activation) {
+	m := s.after.Alarm
+	added := activations(m) - activations(s.before.Alarm)
+	if m == nil || added <= 0 {
+		return nil
+	}
+	all := append([]engine.Activation{m.First}, m.More...)
+	for _, a := range all[max(0, len(all)-added):] {
+		if a.Datapoint == harness.Garden || a.Datapoint == harness.Camera {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func TestPropertyPrealarm(t *testing.T) {
+	ran, escalated := 0, 0
+	for _, h := range histories(9, walks, walkLength) {
+		walk(t, h, func(s *seen) []string {
+			if p := s.after.Prealarm; p != nil && p.Running && (s.before.Prealarm == nil || !s.before.Prealarm.Running) {
+				ran++
+			}
+			if len(outdoorActivations(s)) > 0 {
+				escalated++
+			}
+			return prealarmRules(s)
+		})
+	}
+	if ran < 100 || escalated < 5 {
+		t.Fatalf("%d pre-alarms and %d escalations: the walks do not try the rule", ran, escalated)
+	}
+}
+
 // everything holds a step to all the rules at once: the fuzzer's check.
 func everything(s *seen) (bad []string) {
 	bad = append(bad, noSirenWithoutATimeLimit(s)...)
@@ -386,6 +442,7 @@ func everything(s *seen) (bad []string) {
 	bad = append(bad, neverArmedOverAnUnlistedOpenSensor(s)...)
 	bad = append(bad, rpcChangesNothingWithoutTheSwitch(s)...)
 	bad = append(bad, controlAlwaysWorks(s)...)
+	bad = append(bad, prealarmRules(s)...)
 	v := s.after
 	now := s.w.Clock.Now()
 	if triggered := !v.AlarmUntil.IsZero() && now.Before(v.AlarmUntil); (v.Status == engine.StatusTriggered) != triggered {

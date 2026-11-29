@@ -21,7 +21,7 @@ func TestAlarmThroughTheDevices(t *testing.T) {
 	b.ready()
 	b.settle()
 	// at the start every output got its stop
-	if n := len(sys.Writes()); n != 4 {
+	if n := len(sys.Writes()); n != 5 {
 		t.Fatalf("writes at the start: %d: %+v", n, sys.Writes())
 	}
 	if err := b.eng.Arm("haus", model.LevelPerimeter, false, harness.User); err != nil {
@@ -52,8 +52,14 @@ func TestAlarmThroughTheDevices(t *testing.T) {
 	if d := sys.Doing(harness.Relay); !d.On || d.Forever || d.Until.Sub(clk.Now()) > 180*time.Second {
 		t.Fatalf("the relay does %+v", d)
 	}
+	if d := sys.Doing(harness.Player); d.Acoustic != "SOUNDFILE_003" || d.Forever || d.Until.Sub(clk.Now()) > 180*time.Second {
+		t.Fatalf("the player does %+v", d)
+	}
 	b.advance(181 * time.Second)
 	b.settle()
+	if d := sys.Doing(harness.Player); d.Acoustic != "" {
+		t.Fatalf("after the alarm duration the player does %+v", d)
+	}
 	if d := sys.Doing(harness.Siren); d.Acoustic != "" || d.Optical == "" {
 		t.Fatalf("after the alarm duration the siren does %+v", d)
 	}
@@ -133,14 +139,14 @@ func TestSilenceUnderASaturatedDutyCycle(t *testing.T) {
 		t.Fatal(err)
 	}
 	b.advance(time.Minute)
-	for _, ch := range []string{harness.Siren, harness.Lamp, harness.Relay, harness.Strobe} {
+	for _, ch := range []string{harness.Siren, harness.Lamp, harness.Relay, harness.Strobe, harness.Player} {
 		if d := sys.Doing(ch); isOn(d) {
 			t.Errorf("after silence %s does %+v", ch, d)
 		}
 	}
 	writes := sys.Writes()[before:]
-	if len(writes) != 12 {
-		t.Errorf("%d writes after silence, want three for each of the four outputs: %+v", len(writes), writes)
+	if len(writes) != 15 {
+		t.Errorf("%d writes after silence, want three for each of the five outputs: %+v", len(writes), writes)
 	}
 	// and a disarm in the same weather: the stops again, and no tone
 	before = len(sys.Writes())
@@ -153,7 +159,7 @@ func TestSilenceUnderASaturatedDutyCycle(t *testing.T) {
 			t.Errorf("a tone at a duty cycle of 100 %%: %+v", w)
 		}
 	}
-	if n := len(sys.Writes()) - before; n != 4 {
+	if n := len(sys.Writes()) - before; n != 5 {
 		t.Errorf("%d writes after the disarm, want one stop for each output", n)
 	}
 	if u := sys.Unlimited(); len(u) != 0 {
@@ -178,7 +184,7 @@ func TestRestartDuringAnAlarm(t *testing.T) {
 	b.restart()
 	eventually(t, "the reading after the restart", func() bool { return b.layer.Reader.Rounds() >= 1 })
 	b.settle()
-	if n := len(sys.Writes()) - before; n != 4 {
+	if n := len(sys.Writes()) - before; n != 5 {
 		t.Fatalf("%d writes after the restart: %+v", n, sys.Writes()[before:])
 	}
 	d := sys.Doing(harness.Siren)

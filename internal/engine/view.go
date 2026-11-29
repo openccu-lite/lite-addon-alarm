@@ -32,6 +32,8 @@ type View struct {
 	LightUntil time.Time
 	// TestUntil is when the test of an output that runs longest ends; zero when none runs.
 	TestUntil time.Time
+	// Prealarm is the pre-alarm that runs, or ran last since the arming; nil for none.
+	Prealarm *PrealarmView
 	// Bypassed and Waiting list the sensors left out, by datapoint.
 	Bypassed []string
 	Waiting  []string
@@ -61,6 +63,11 @@ type SensorView struct {
 	LowBattery  bool
 	Bypassed    bool
 	Waiting     bool
+	// ActiveSince and ActiveUntil are an outdoor sensor's, while the area is armed at full
+	// protection: since when it has been active without a break, and - a webhook - until when
+	// its last call holds it active.
+	ActiveSince time.Time
+	ActiveUntil time.Time
 }
 
 // OutputView is an output's live state.
@@ -77,6 +84,18 @@ type OutputView struct {
 	Failed      string
 	Unreachable bool
 	LowBattery  bool
+}
+
+// PrealarmView is a pre-alarm as the page and the interface show it.
+type PrealarmView struct {
+	// Running: its outputs are on, until Until.
+	Running bool
+	Until   time.Time
+	// Sensor is the outdoor sensor that raised it, At when.
+	Sensor string
+	At     time.Time
+	// Quiet is until when no new pre-alarm starts: this one, and the cooldown after it.
+	Quiet time.Time
 }
 
 // ControlView is a control device's live state.
@@ -120,6 +139,9 @@ func (m *machine) view(now time.Time) View {
 		v.Sounding, v.Lit, v.Silenced = e.Sounding, e.Lit, e.Silenced
 		v.AlarmUntil, v.LightUntil = e.SoundUntil, e.LightUntil
 	}
+	if p := st.Pre; p != nil && !p.At.IsZero() {
+		v.Prealarm = &PrealarmView{Running: p.Running, Until: p.Until, Sensor: p.Sensor, At: p.At, Quiet: p.Quiet}
+	}
 	for i := range m.cfg.Sensors {
 		s := &m.cfg.Sensors[i]
 		dp := s.Datapoint.String()
@@ -131,6 +153,14 @@ func (m *machine) view(now time.Time) View {
 		}
 		if rt := m.rt.sensors[dp]; rt != nil {
 			sv.Known, sv.Active, sv.LastActive = rt.known, rt.active, rt.last
+		}
+		if st.Pre != nil && s.Kind == model.KindOutdoor {
+			sv.ActiveSince, sv.ActiveUntil = st.Pre.Seen[dp].Since, st.Pre.Seen[dp].Hold
+		}
+		if s.IsWebhook() {
+			// a webhook is there without a value, and active while a call holds it so
+			sv.Known = true
+			sv.Active = now.Before(sv.ActiveUntil)
 		}
 		v.Sensors = append(v.Sensors, sv)
 	}

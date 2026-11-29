@@ -106,6 +106,14 @@ func TestStateRefusals(t *testing.T) {
 		"a text is not one  ":               file(`{"mode":"entry_delay","level":"full","deadline":"2026-11-28T12:00:00Z","entry_sensor":"` + strings.Repeat("x", 600) + `","seq":0}`),
 		"the alarm memory is too long":      file(`{"mode":"disarmed","memory":{"first":{"kind":"hazard","sensor":"x","at":"2026-11-28T12:00:00Z"},"dropped":-1},"seq":0}`),
 		`unknown alarm kind ""`:             file(`{"mode":"disarmed","memory":{"first":{"kind":"hazard","sensor":"x","at":"2026-11-28T12:00:00Z"},"more":[{}]},"seq":0}`),
+		"not armed at full protection":      file(`{"mode":"armed","level":"perimeter","pre":{"from":"2026-11-28T12:00:00Z"},"seq":0}`),
+		"not armed at full protection ":     file(`{"mode":"exit_delay","level":"full","deadline":"2026-11-28T12:00:00Z","pre":{"from":"2026-11-28T12:00:00Z"},"seq":0}`),
+		"not armed at full protection  ":    file(`{"mode":"disarmed","pre":{"from":"2026-11-28T12:00:00Z"},"seq":0}`),
+		"a pre-alarm without its times":     file(`{"mode":"armed","level":"full","pre":{},"seq":0}`),
+		"a pre-alarm without its times ":    file(`{"mode":"armed","level":"full","pre":{"from":"2026-11-28T12:00:00Z","running":true},"seq":0}`),
+		"a pre-alarm's state holds":         file(`{"mode":"armed","level":"full","pre":{"from":"2026-11-28T12:00:00Z","sensor":"` + strings.Repeat("x", 600) + `"},"seq":0}`),
+		"a pre-alarm's state holds ":        file(`{"mode":"armed","level":"full","pre":{"from":"2026-11-28T12:00:00Z","datapoint":"` + strings.Repeat("x", 600) + `"},"seq":0}`),
+		"is not a datapoint ":               file(`{"mode":"entry_delay","level":"full","deadline":"2026-11-28T12:00:00Z","pre":{"from":"2026-11-28T12:00:00Z","seen":{"x":{}}},"seq":0}`),
 	} {
 		_, err := DecodeState(data)
 		if err == nil || !strings.Contains(err.Error(), strings.TrimSpace(want)) {

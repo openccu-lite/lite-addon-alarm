@@ -4,6 +4,7 @@
 /** The anchors of the guide the page links; the guide has each in both languages (a Go test). */
 export const TOPICS = [
     'overview',
+    'howto',
     'not',
     'dashboard',
     'states',
@@ -22,6 +23,9 @@ export const TOPICS = [
     'walk-test',
     'outputs',
     'output-test',
+    'player',
+    'prealarm',
+    'webhooks',
     'controls',
     'keypad',
     'log',

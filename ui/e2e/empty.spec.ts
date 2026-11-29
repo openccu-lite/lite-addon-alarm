@@ -13,6 +13,8 @@ test('without an area the dashboard leads to the first one', async ({page}) => {
     await clean();
     await page.goto(BASE);
     await expect(page.getByTestId('no-areas')).toContainText('No area is set up yet');
+    // the first steps are in the guide
+    await expect(page.getByTestId('no-areas').getByTestId('help-howto')).toHaveAttribute('href', 'docs/en/#howto');
     await page.goto(BASE + '#/sensors');
     await expect(page.getByTestId('sensors-no-area')).toBeVisible();
     await page.goto(BASE + '#/outputs');

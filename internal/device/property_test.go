@@ -14,7 +14,8 @@ import (
 // judge holds every write the devices got to the first promise, read from what arrived on the
 // wire: whatever switches something on carries a time limit - a siren a duration of at least a
 // second and, sounding, at most the longest alarm duration; a switch or a light an on-time of
-// more than nothing and at most the longest light duration.
+// more than nothing and at most the longest light duration; an MP3 player a duration of 1 to
+// 600 seconds and never endless repetitions.
 func judge(t testing.TB, writes []fakesys.Write) {
 	t.Helper()
 	for _, w := range writes {
@@ -23,6 +24,20 @@ func judge(t testing.TB, writes []fakesys.Write) {
 			unit, _ := w.Values["DURATION_UNIT"].(float64)
 			if _, optical := w.Values["OPTICAL_ALARM_SELECTION"].(float64); !optical || len(w.Values) != 4 || unit != 0 || n < 1 || n > 3600 || (a != 0 && n > 600) {
 				t.Fatalf("a siren's write that breaks the rule: %+v", w)
+			}
+			continue
+		}
+		if _, player := w.Values["DURATION_VALUE"].(float64); player {
+			// an MP3 player: a volume, seconds, 1 to 600 of them; playing, a sound file and
+			// repetitions short of endless (15)
+			n, _ := w.Values["DURATION_VALUE"].(float64)
+			unit, _ := w.Values["DURATION_UNIT"].(float64)
+			l, _ := w.Values["LEVEL"].(float64)
+			_, sound := w.Values["SOUNDFILE"].(float64)
+			rep, reps := w.Values["REPETITIONS"].(float64)
+			playing := l > 0
+			if unit != 0 || n < 1 || n > 600 || !w.Doubles["LEVEL"] || (playing && (!sound || !reps || rep >= 15 || len(w.Values) != 5)) || (!playing && len(w.Values) != 3) {
+				t.Fatalf("a player's write that breaks the rule: %+v", w)
 			}
 			continue
 		}
@@ -60,7 +75,7 @@ func history(t *testing.T, seed int64) {
 	quiet(sys)
 	b := start(t, clk, sys, harness.House())
 	b.ready()
-	outputs := []string{harness.Siren, harness.Lamp, harness.Relay, harness.Strobe}
+	outputs := []string{harness.Siren, harness.Lamp, harness.Relay, harness.Strobe, harness.Player}
 	failing := map[string]bool{}
 	sys.Fail(func(w fakesys.Write) string {
 		if failing[w.Channel()] {
