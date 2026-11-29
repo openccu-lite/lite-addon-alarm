@@ -6,9 +6,10 @@ memory and the alarm log.
 
 [Deutsch](README.md)
 
-**In development.** Done: the model, the file format, the state machine, the device integration and
-the page with its dashboard, and the interface "Alarm" (every area a device that programs and other
-software read and switch through the system's API), with their tests. There is no release yet.
+**In development.** Pre-releases (`1.0.0-dev.N`) are on the
+[releases page](https://github.com/openccu-lite/lite-addon-alarm/releases) and, marked as pre-releases, in
+openccu-lite's addon catalogue: tested against simulated devices and on a lab system, not yet in a house.
+What changed is in the [changelog](CHANGELOG.md).
 
 ![The dashboard](docs/screenshots/en/dashboard.png)
 

@@ -6,10 +6,10 @@ Zeitbegrenzung, Alarmspeicher und Alarmprotokoll.
 
 [English](README.en.md)
 
-**In Entwicklung.** Fertig sind das Modell, das Dateiformat, der Zustandsautomat, die Anbindung der
-Geräte, die Seite mit ihrer Übersicht und die Schnittstelle „Alarm“ (jeder Bereich ein Gerät, das Programme
-und andere Software über die API des Systems lesen und schalten), mit ihren Tests. Es gibt noch keine
-Veröffentlichung.
+**In Entwicklung.** Vorabversionen (`1.0.0-dev.N`) stehen auf der
+[Release-Seite](https://github.com/openccu-lite/lite-addon-alarm/releases) und, als Vorabversionen
+gekennzeichnet, im Addon-Katalog von openccu-lite: getestet gegen simulierte Geräte und auf einem
+Laborsystem, noch nicht in einem Haus. Was sich geändert hat, steht im [Changelog](CHANGELOG.md).
 
 ![Die Übersicht](docs/screenshots/de/dashboard.png)
 

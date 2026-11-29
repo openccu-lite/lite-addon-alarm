@@ -1,7 +1,7 @@
 # CI for lite-addon-alarm on GitHub's runners: the lint, the tests with coverage held to its
 # floors, the race detector, a short run of every fuzz target, and the three static packages;
 # and the page: svelte-check, its unit tests with coverage, and Playwright end to end against
-# the daemon on the fake system.
+# the daemon on the fake system. A release runs it again for its tag (release.yml).
 name: ci
 
 on:
@@ -10,6 +10,8 @@ on:
     branches: [main, 'ci-rerun/**']
   pull_request:
   workflow_dispatch:
+  # release.yml runs the checks again for a release's tag
+  workflow_call:
 
 permissions:
   contents: read
