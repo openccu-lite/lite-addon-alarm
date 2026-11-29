@@ -318,6 +318,19 @@ describe('the log', () => {
         expect(text('disarmed')).toBe('Disarmed');
         expect(text('refused')).toBe('Refused: why');
         expect(text('refused', {detail: undefined})).toBe('Refused: ');
+        // the engine's reasons, in the page's words
+        expect(text('refused', {detail: 'arm full: not ready'})).toBe('Full protection refused - not ready: Haustür, Flur');
+        expect(text('refused', {detail: 'arm perimeter: armed at the other level'})).toBe('Perimeter refused: armed at the other level');
+        expect(text('refused', {detail: 'arm full: something new'})).toBe('Refused: arm full: something new');
+        expect(text('refused', {detail: 'disarm: not allowed for this source'})).toBe('Disarming refused: not allowed for this source');
+        expect(text('refused', {detail: 'silence: not allowed for this source'})).toBe('Silencing refused: not allowed for this source');
+        expect(text('refused', {detail: 'acknowledge: not allowed for this source'})).toBe('Acknowledging refused: not allowed for this source');
+        expect(text('refused', {detail: 'test: not allowed for this source', sensors: ['Sirene']})).toBe('Test refused - not allowed for this source: Sirene');
+        expect(text('refused', {detail: 'test: only while disarmed and no alarm is running', sensors: ['Sirene']})).toBe('Test refused - only while disarmed and no alarm is running: Sirene');
+        // a datapoint typed by hand: a key is a panic key, the rest a window at both levels
+        expect(m.sensorByHand('BidCos-RF/BidCoS-RF:1/PRESS_SHORT')).toMatchObject({kind: 'panic', levels: [], always: false});
+        expect(m.sensorByHand('HmIP-RF/000A:1/PRESS_LONG').kind).toBe('panic');
+        expect(m.sensorByHand('HmIP-RF/000A:1/STATE')).toMatchObject({kind: 'window', levels: ['perimeter', 'full'], name: ''});
         expect(text('bypassed')).toBe('Armed anyway - bypassed: Haustür, Flur');
         expect(text('waiting')).toBe('Not in order at arming, watched once it is: Haustür, Flur');
         expect(text('watched')).toBe('Watched again: Haustür, Flur');

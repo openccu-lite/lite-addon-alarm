@@ -121,8 +121,16 @@ test('a key is a panic sensor; a datapoint by hand is held to the system', async
     await picker.getByTestId('sensor-manual').fill('HmIP-RF/NOSUCH:1/STATE');
     await picker.getByTestId('sensor-manual-ok').click();
     await expect(dialog.getByTestId('sensor-ref')).toHaveText('HmIP-RF/NOSUCH:1/STATE');
+    await expect(dialog.getByTestId('sensor-kind')).toHaveValue('window');
     await dialog.getByTestId('sensor-save').click();
     await expect(dialog.getByTestId('sensor-error')).toHaveText('the system has no such channel');
+    // a key's press typed by hand is proposed as a panic key
+    await dialog.getByTestId('sensor-cancel').click();
+    await page.getByTestId('sensor-add').click();
+    await picker.getByTestId('sensor-manual').fill('BidCos-RF/BidCoS-RF:1/PRESS_SHORT');
+    await picker.getByTestId('sensor-manual-ok').click();
+    await expect(dialog.getByTestId('sensor-kind')).toHaveValue('panic');
+    await expect(dialog.getByTestId('sensor-perimeter')).toBeDisabled();
     // and what is no datapoint at all
     await dialog.getByTestId('sensor-cancel').click();
     await page.getByTestId('sensor-add').click();

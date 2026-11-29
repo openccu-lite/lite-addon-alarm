@@ -11,6 +11,8 @@ test('the log names who did what, by area and by kind, and exports as CSV', asyn
     await report(WINDOW, 1);
     // (the report is on its way through the system's stream: armed once the addon has it)
     await expect.poll(async () => (await overview()).areas.find((a) => a.key === 'haus')!.sensors.some((s) => s.active)).toBe(true);
+    // a refusal is in the log in the page's words, with the sensor that was in the way
+    expect((await api('POST', 'areas/haus/arm', {level: 'perimeter'})).status).toBe(409);
     expect((await api('POST', 'areas/haus/arm', {level: 'perimeter', anyway: true, expect: [WINDOW]})).ok).toBe(true);
     await api('POST', 'areas/garage/arm', {level: 'full'});
     await report(SMOKE, 1);
@@ -26,6 +28,7 @@ test('the log names who did what, by area and by kind, and exports as CSV', asyn
     await expect(list).toContainText('Alarm (Hazard): Rauchmelder Flur');
     await expect(list).toContainText('Armed anyway - bypassed: Fenster Küche');
     await expect(list).toContainText('Armed: Full protection');
+    await expect(list).toContainText('Perimeter refused - not ready: Fenster Küche');
     // who: the login's name, and the area while all are shown
     const armed = list.locator('li', {hasText: 'Armed: Perimeter'}).first();
     await expect(armed).toContainText('Haus · dev');

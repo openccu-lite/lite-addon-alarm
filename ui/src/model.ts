@@ -498,6 +498,12 @@ export function sensorFromProposal(channel: string, name: string, p: Proposal): 
     });
 }
 
+/** A sensor for a datapoint typed by hand: a key's press is a panic key, anything else a window to begin with. */
+export function sensorByHand(datapoint: string): SensorConfig {
+    const kind = /\/PRESS_(SHORT|LONG)$/.test(datapoint) ? 'panic' : 'window';
+    return fitSensor({datapoint, name: '', kind, levels: defaultLevels(kind), entry_delay: false, always: false, may_be_open: false, silent: false, active: []});
+}
+
 /** The values a sensor names as active, as a field shows them: "OPEN, 2". */
 export function activeText(values: (string | number | boolean)[]): string {
     return values.map(String).join(', ');
@@ -774,6 +780,30 @@ export function logCategory(event: string): LogCategory {
     return CATEGORIES[event] ?? 'trouble';
 }
 
+/**
+ * Why a command was refused, in words. The engine's log says it in its own (`arm full: not ready`);
+ * a reason the page does not know is shown as the engine wrote it.
+ */
+export function refusalText(detail: string, names: string, t: T): string {
+    for (const level of ['perimeter', 'full']) {
+        if (detail === `arm ${level}: not ready`) return t('{level} refused - not ready: {names}', {level: levelLabel(level, t), names});
+        if (detail === `arm ${level}: armed at the other level`) return t('{level} refused: armed at the other level', {level: levelLabel(level, t)});
+    }
+    switch (detail) {
+        case 'disarm: not allowed for this source':
+            return t('Disarming refused: not allowed for this source');
+        case 'silence: not allowed for this source':
+            return t('Silencing refused: not allowed for this source');
+        case 'acknowledge: not allowed for this source':
+            return t('Acknowledging refused: not allowed for this source');
+        case 'test: not allowed for this source':
+            return t('Test refused - not allowed for this source: {names}', {names});
+        case 'test: only while disarmed and no alarm is running':
+            return t('Test refused - only while disarmed and no alarm is running: {names}', {names});
+    }
+    return t('Refused: {detail}', {detail});
+}
+
 /** What an entry says, in words. */
 export function logText(e: LogEntry, t: T): string {
     const names = (e.sensors ?? []).join(', ');
@@ -785,7 +815,7 @@ export function logText(e: LogEntry, t: T): string {
         case 'disarmed':
             return t('Disarmed');
         case 'refused':
-            return t('Refused: {detail}', {detail: e.detail ?? ''});
+            return refusalText(e.detail ?? '', names, t);
         case 'bypassed':
             return t('Armed anyway - bypassed: {names}', {names});
         case 'waiting':

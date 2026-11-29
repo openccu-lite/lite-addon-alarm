@@ -22,6 +22,7 @@
         pickArea,
         problemAt,
         SENSOR_KINDS,
+        sensorByHand,
         sensorFromProposal,
         sensorKindLabel,
         sensorState,
@@ -83,7 +84,7 @@
         const dp = manual.trim();
         if (!dp) return;
         proposals = null;
-        form = {datapoint: dp, name: '', kind: 'window', levels: defaultLevels('window'), entry_delay: false, always: false, may_be_open: false, silent: false, active: []};
+        form = sensorByHand(dp);
         active = '';
         picking = false;
     }
