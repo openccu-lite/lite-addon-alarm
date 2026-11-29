@@ -791,3 +791,22 @@ func TestWire(t *testing.T) {
 		t.Fatalf("order: %s", got)
 	}
 }
+
+// A key is no output: the system's virtual keys carry a LEVEL of their own, and a list of fifty
+// of them that "cannot be switched on for a time" hides the channels that can.
+func TestAKeyIsNoOutput(t *testing.T) {
+	action := device.Param{Type: "ACTION", Write: true, Event: true}
+	level := device.Param{Type: "FLOAT", Write: true}
+	key := device.Channel{"PRESS_SHORT": action, "PRESS_LONG": action, "LEVEL": level}
+	if c := outputChoice(key); c != nil {
+		t.Fatalf("a virtual key as an output: %+v", c)
+	}
+	// the same LEVEL without the key presses is a dimmer that takes no on-time: listed, with the reason
+	if c := outputChoice(device.Channel{"LEVEL": level}); c == nil || c.Reason != ReasonNoOnTime || !c.Level {
+		t.Fatalf("a dimmer without an on-time: %+v", c)
+	}
+	// a datapoint that only carries the name is no key press
+	if c := outputChoice(device.Channel{"PRESS_SHORT": device.Param{Type: "BOOL"}, "LEVEL": level}); c == nil {
+		t.Fatal("a channel with a PRESS_SHORT that is no action")
+	}
+}

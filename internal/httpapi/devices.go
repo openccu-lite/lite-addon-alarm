@@ -62,7 +62,21 @@ type DeviceJSON struct {
 // ReasonNoOnTime says a channel can be switched but takes no on-time with it.
 const ReasonNoOnTime = "no-on-time"
 
+// isKey says a channel reports key presses: a remote's key or the system's own virtual key. Such
+// a channel may carry a LEVEL of its own (the virtual keys' do) and is still nothing to switch on.
+func isKey(ch device.Channel) bool {
+	for _, id := range []string{"PRESS_SHORT", "PRESS_LONG"} {
+		if p, ok := ch[id]; ok && p.Type == "ACTION" {
+			return true
+		}
+	}
+	return false
+}
+
 func outputChoice(ch device.Channel) *OutputChoice {
+	if isKey(ch) {
+		return nil
+	}
 	switch device.ShapeOf(ch) {
 	case device.ShapeSiren:
 		return &OutputChoice{Types: []string{string(model.OutputSiren)}, Tones: ch[device.ParamAcoustic].Values, Lights: ch[device.ParamOptical].Values}
