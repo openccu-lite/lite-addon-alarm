@@ -1,6 +1,10 @@
 package main
 
 import (
+	"fmt"
+	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
@@ -101,5 +105,68 @@ func TestRun(t *testing.T) {
 	os.WriteFile(filepath.Join(conf, "tree", "areas", "zwei.yaml"), model.EncodeArea(twin), 0o644)
 	if err := run([]string{"-conf-dir", conf, "-check"}, nil); err != nil {
 		t.Fatalf("two areas: %v", err)
+	}
+}
+
+// A stop does not wait for the pages: a request that waits for something to happen (the long
+// poll of an open dashboard) is answered when the daemon stops, not when its wait is over.
+func TestStopDoesNotWaitForAnOpenPage(t *testing.T) {
+	conf := t.TempDir()
+	sys := fakesys.New(clock.System{})
+	defer sys.Close()
+	token := filepath.Join(t.TempDir(), "token")
+	os.WriteFile(token, []byte("olt_test\n"), 0o600)
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := l.Addr().(*net.TCPAddr).Port
+	l.Close()
+	stop := make(chan os.Signal, 1)
+	done := make(chan error, 1)
+	go func() {
+		done <- run([]string{"-conf-dir", conf, "-addon-dir", t.TempDir(), "-system", sys.URL, "-token-file", token, "-port", fmt.Sprint(port), "-no-session-check"}, stop)
+	}()
+	base := fmt.Sprintf("http://127.0.0.1:%d/addons/alarm/api/v1/overview", port)
+	var res *http.Response
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if res, err = http.Get(base); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the daemon does not answer: %v", err)
+		}
+	}
+	res.Body.Close()
+	// the page's request: nothing happens, so it waits (20 s at most)
+	polled := make(chan error, 1)
+	go func() {
+		res, err := http.Get(base + "?rev=0&wait=20")
+		if err == nil {
+			_, err = io.Copy(io.Discard, res.Body)
+			res.Body.Close()
+		}
+		polled <- err
+	}()
+	select {
+	case err := <-polled:
+		t.Fatalf("the request did not wait: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	began := time.Now()
+	stop <- syscall.SIGTERM
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(4 * time.Second):
+		t.Fatal("the daemon waits for the open page")
+	}
+	if took := time.Since(began); took > 2*time.Second {
+		t.Fatalf("the stop took %v", took)
+	}
+	if err := <-polled; err != nil {
+		t.Fatalf("the waiting request was cut off instead of answered: %v", err)
 	}
 }

@@ -14,6 +14,7 @@ import (
 	"flag"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -169,7 +170,10 @@ func run(args []string, stop chan os.Signal) error {
 	if err != nil {
 		return err
 	}
-	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, Handler: httpapi.New(httpapi.Options{
+	// the pages' requests that wait for something to happen (the long poll) end with the daemon:
+	// their context is the server's, which the stop cancels before it waits for them
+	serving, release := context.WithCancel(context.Background())
+	srv := &http.Server{ReadHeaderTimeout: 10 * time.Second, BaseContext: func(net.Listener) context.Context { return serving }, Handler: httpapi.New(httpapi.Options{
 		BasePath: *basePath, WWW: *www, Wrap: wrap, Version: version, Started: time.Now(),
 		Engine: eng, Areas: areas, Bad: badFiles, Devices: devices, Catalog: devices.Catalog, Files: tree, Lister: lite,
 		Commit: func(paths []string, author, message string) {
@@ -179,6 +183,7 @@ func run(args []string, stop chan os.Signal) error {
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(l) }()
 	defer func() {
+		release()
 		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
 		_ = srv.Shutdown(sctx)
