@@ -156,3 +156,45 @@ Je Signalgeber wählen Sie die Arten von Alarm, auf die er reagiert, bei einer S
 Jedes Scharf- und Unscharfschalten mit dem, der oder das es getan hat, jeder Alarm mit seinem Melder, ausgeblendete Melder, Stummschalten und Bestätigen, Hinweise, wie sie kommen und gehen, fehlgeschlagene Signalgeber, Tests und geänderte Einstellungen – das Neueste zuerst, nach Bereich und danach, worum es in einem Eintrag geht, und als CSV-Datei. Jeder Bereich behält seine neuesten 500 Einträge.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/log-dark.png"><img alt="Das Alarmprotokoll" src="../screenshots/de/log.png"></picture>
+
+## <a id="interface"></a>Programme und andere Software
+
+Die Alarmanlage ist eine Schnittstelle des Systems mit dem Namen **Alarm**, neben den Funkschnittstellen: jeder Bereich ist dort ein Gerät. Was über die API des Systems Geräte liest und schaltet – Programme des Logic-Addons, Node-RED, eine MQTT-Brücke, Home Assistant –, sieht einen Bereich wie jedes andere Gerät, folgt seinen Datenpunkten und schaltet ihn. Einzurichten ist dafür nichts; die Geräte erscheinen mit den Bereichen, unter deren Namen.
+
+Ein Bereich ist das Gerät `area-<Schlüssel>` vom Typ `ALARM-AREA` (der Schlüssel steht in der Adresse der Seite, `#/sensors/<Schlüssel>`; er bleibt, wenn der Bereich umbenannt wird). Seine Datenpunkte liegen auf Kanal 1:
+
+| Datenpunkt | Typ | | Bedeutung |
+| --- | --- | --- | --- |
+| `STATE` | Liste: `DISARMED`, `ARMING`, `ARMED_PERIMETER`, `ARMED_FULL`, `ENTRY_DELAY`, `TRIGGERED` | lesen | der Zustand des Bereichs: unscharf, Ausgangsverzögerung, Hüllschutz, Vollschutz, Eingangsverzögerung, Alarm. Es sind `disarmed`, `arming`, `armed_home`, `armed_away`, `pending` und `triggered` von Home Assistant, in dieser Reihenfolge |
+| `ARM` | Liste: `DISARMED`, `PERIMETER`, `FULL` | schreiben | in einer Stufe scharf schalten oder unscharf schalten; der Name des Eintrags oder seine Nummer |
+| `ALARM` | ja/nein | lesen | ein Alarm läuft oder ist vermerkt und nicht bestätigt |
+| `ALARM_KIND` | Liste: `NONE`, `INTRUSION`, `TAMPER`, `PANIC`, `HAZARD` | lesen | welcher Art der Alarm ist |
+| `ALARM_SENSOR` | Text | lesen | der Name des Melders, der ihn zuerst ausgelöst hat |
+| `READY` | ja/nein | lesen | nichts hindert den Bereich daran, im Vollschutz scharf zu schalten |
+| `OPEN_SENSORS` | Zahl | lesen | wie viele Melder ihn daran hindern |
+| `DELAY` | Sekunden | lesen | die Länge der laufenden Ausgangs- oder Eingangsverzögerung, 0, wenn keine läuft: er ändert sich am Anfang und am Ende einer Verzögerung, nicht dazwischen |
+| `SILENCE` | Aktion | schreiben | die Sirene stummschalten |
+| `ACKNOWLEDGE` | Aktion | schreiben | den Alarm bestätigen |
+| `PANIC` | Aktion | schreiben | einen Panikalarm auslösen |
+
+Was ein Schreiben darf, entscheidet die Alarmanlage, nicht der Absender:
+
+- **Scharf schalten geht immer** – aber nie über Melder, die nicht in Ordnung sind: das Schreiben wird mit den Namen der Melder abgelehnt („not ready: Fenster Küche (open)“). `READY` sagt vorher, ob es gelingt. Trotzdem scharf schalten gibt es nur auf der Seite.
+- **Unscharf schalten, Stummschalten und Bestätigen werden abgelehnt,** solange der Schalter [Clients der Schnittstelle des Systems dürfen unscharf schalten](#area-switches) des Bereichs aus ist. Das System sagt der Alarmanlage nicht, welche Software einen Aufruf gemacht hat; der Schalter gilt deshalb für alle: für ein Programm von Ihnen wie für jeden anderen Client, der einen Zugang zum System hat.
+- Ein abgelehntes Schreiben antwortet mit einem Fehler, der den Grund nennt, und steht im Alarmprotokoll als „Abgelehnt“. Alles, was auf diesem Weg geschieht, steht im Protokoll als getan durch „Schnittstellen-Client“.
+- Über die Schnittstelle lässt sich kein Signalgeber testen und kein Bereich ändern.
+
+Wer überhaupt lesen und schreiben darf, bestimmt das System: ein Zugang, der Geräte lesen darf, sieht die Bereiche, einer, der Geräte bedienen darf, schaltet sie.
+
+### <a id="programs"></a>Fernbedienung, Tastenfeld, Zeitplan
+
+Die Alarmanlage hat keine eigenen Fernbedienungen, Codes oder Zeitpläne: das tut ein Programm, mit dem Gerät des Bereichs.
+
+- **Eine Schlüsselbundfernbedienung oder ein Wandtaster:** ein Programm mit dem Tastendruck als Auslöser schreibt `ARM` des Bereichs – `FULL` auf der einen Taste, `DISARMED` auf der anderen. Für die zweite muss der Schalter des Bereichs für Clients an sein.
+- **Ein Tastenfeld,** das seine Codes selbst prüft und „verriegelt“ und „entriegelt“ meldet, wird genauso benutzt: seine Meldung ist der Auslöser.
+- **Ein Zeitplan:** ein Programm zu einer Uhrzeit schreibt abends `ARM` mit `PERIMETER`. Ist ein Fenster offen, wird das Schreiben abgelehnt, und der Lauf des Programms sagt es – machen Sie `READY` zur Bedingung, oder lassen Sie sich vom Programm benachrichtigen.
+- **Was sonst geschehen soll:** ein Licht, das den Zustand zeigt, eine Ansage während der Eingangsverzögerung, eine Nachricht auf Ihr Telefon – Programme mit `STATE` oder `ALARM` als Auslöser.
+
+### <a id="from-ccu"></a>Umstieg von einer CCU
+
+Eine CCU hat keine Alarmanlage: dort baut man sie aus einer Systemvariablen („unscharf / intern scharf / extern scharf“) und einer Handvoll Programme. Hier ist der Bereich diese Variable und diese Programme in einem: sein Zustand ist `STATE`, und die Verzögerungen, die zeitbegrenzte Sirene, der Alarmspeicher und das Protokoll sind eingebaut. Programme, die die Variable geschaltet haben, schalten stattdessen `ARM`; Programme, die auf die Variable reagiert haben, reagieren auf `STATE`. Eine von der CCU übernommene Alarmvariable („Alarmzone 1“) bleibt, was sie war, eine Variable; nichts verbindet sie mit einem Bereich.

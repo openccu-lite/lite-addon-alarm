@@ -14,6 +14,7 @@ import (
 	"github.com/openccu-lite/lite-addon-alarm/internal/device"
 	"github.com/openccu-lite/lite-addon-alarm/internal/engine"
 	"github.com/openccu-lite/lite-addon-alarm/internal/model"
+	"github.com/openccu-lite/lite-addon-alarm/internal/rpciface"
 )
 
 func read(t *testing.T, path string) string {
@@ -41,12 +42,16 @@ func TestManifest(t *testing.T) {
 			SessionHeader bool   `json:"session_header"`
 		} `json:"ui"`
 		Runtime struct {
-			Daemon bool              `json:"daemon"`
-			Root   bool              `json:"root"`
-			Ports  []int             `json:"ports"`
-			Caps   []string          `json:"capabilities"`
-			Scopes []string          `json:"api_scopes"`
-			Note   map[string]string `json:"note"`
+			Daemon bool     `json:"daemon"`
+			Root   bool     `json:"root"`
+			Ports  []int    `json:"ports"`
+			Caps   []string `json:"capabilities"`
+			Scopes []string `json:"api_scopes"`
+			RPC    struct {
+				Name string `json:"name"`
+				Port int    `json:"port"`
+			} `json:"rpc_interface"`
+			Note map[string]string `json:"note"`
 		} `json:"runtime"`
 	}
 	if err := json.Unmarshal([]byte(read(t, "addon/openccu-lite.json")), &m); err != nil {
@@ -64,8 +69,13 @@ func TestManifest(t *testing.T) {
 	}
 	// the page: behind the system's session, proxied to the daemon's loopback port, which is the
 	// one the daemon listens on by default
-	if m.UI.SettingsURL != "/addons/alarm/" || !m.UI.SessionHeader || strings.Join(m.Runtime.Scopes, " ") != "rpc:operate meta:read" {
+	if m.UI.SettingsURL != "/addons/alarm/" || !m.UI.SessionHeader || strings.Join(m.Runtime.Scopes, " ") != "rpc:operate meta:read meta:interface" {
 		t.Fatalf("the page in the manifest: %+v %v", m.UI, m.Runtime.Scopes)
+	}
+	// the interface process: the name and the loopback port the code has (below the ports
+	// Linux hands out to outgoing connections), and the scope its names need
+	if m.Runtime.RPC.Name != rpciface.Interface || m.Runtime.RPC.Port != rpciface.Port || rpciface.Port >= 32768 || rpciface.Port < 1024 {
+		t.Fatalf("the interface in the manifest: %+v, the code has %s on %d", m.Runtime.RPC, rpciface.Interface, rpciface.Port)
 	}
 	proxy := read(t, "addon/alarm/etc/lighttpd.conf")
 	port := regexp.MustCompile(`"host" => "127\.0\.0\.1", "port" => (\d+)`).FindStringSubmatch(proxy)
@@ -109,7 +119,7 @@ func TestScripts(t *testing.T) {
 	}
 	// every fuzz target of the code is in the script that runs them
 	fuzz := read(t, "scripts/fuzz.sh")
-	for _, f := range []string{"internal/model/fuzz_test.go", "internal/engine/state_test.go", "internal/engine/properties_test.go", "internal/device/fuzz_test.go", "internal/device/walk_test.go"} {
+	for _, f := range []string{"internal/model/fuzz_test.go", "internal/engine/state_test.go", "internal/engine/properties_test.go", "internal/device/fuzz_test.go", "internal/device/walk_test.go", "internal/rpciface/iface_test.go"} {
 		for _, m := range regexp.MustCompile(`(?m)^func (Fuzz\w+)\(`).FindAllStringSubmatch(read(t, f), -1) {
 			if !strings.Contains(fuzz, ":"+m[1]) {
 				t.Errorf("scripts/fuzz.sh does not run %s", m[1])
@@ -213,6 +223,30 @@ func TestDocuments(t *testing.T) {
 // The document of the devices names what the device layer does, as the code has it: every
 // channel type that is a sensor, every datapoint an output is driven with, every tone's entries,
 // the defaults and the times.
+// The guide's chapter about the interface names every datapoint the area's device has, every
+// entry of its lists, the device's type and the interface's name - in both languages.
+func TestInterfaceDocuments(t *testing.T) {
+	for _, p := range []string{"docs/de/handbuch.md", "docs/en/guide.md"} {
+		doc := read(t, p)
+		names := append(rpciface.ParamNames(), rpciface.TypeArea)
+		names = append(names, rpciface.States...)
+		names = append(names, rpciface.ArmTargets...)
+		names = append(names, rpciface.AlarmKinds...)
+		for _, name := range names {
+			if !strings.Contains(doc, "`"+name+"`") {
+				t.Errorf("%s does not name %s", p, name)
+			}
+		}
+		if !strings.Contains(doc, "**"+rpciface.Interface+"**") {
+			t.Errorf("%s does not name the interface", p)
+		}
+	}
+	// what the datapoints of the interface are called by another addon's rules is in the code once
+	if len(rpciface.ParamNames()) != 11 {
+		t.Errorf("the device has %d datapoints: the guide's table and this test follow", len(rpciface.ParamNames()))
+	}
+}
+
 func TestDeviceDocuments(t *testing.T) {
 	for _, f := range []string{"docs/de/geraete.md", "docs/en/devices.md"} {
 		doc := read(t, f)
@@ -261,7 +295,7 @@ func TestDeviceDocuments(t *testing.T) {
 	if err := json.Unmarshal([]byte(read(t, "addon/openccu-lite.json")), &m); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(m.Runtime.Scopes, " ") != "rpc:operate meta:read" || strings.Join(m.Runtime.Needs, " ") != "rfd hmipserver" {
+	if strings.Join(m.Runtime.Scopes, " ") != "rpc:operate meta:read meta:interface" || strings.Join(m.Runtime.Needs, " ") != "rfd hmipserver" {
 		t.Errorf("the manifest's scopes and start order: %+v", m.Runtime)
 	}
 }

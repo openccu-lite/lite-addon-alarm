@@ -7,8 +7,9 @@ Zeitbegrenzung, Alarmspeicher und Alarmprotokoll.
 [English](README.en.md)
 
 **In Entwicklung.** Fertig sind das Modell, das Dateiformat, der Zustandsautomat, die Anbindung der
-Geräte und die Seite mit ihrer Übersicht, mit ihren Tests. Es fehlt noch: die lite-rpc-Schnittstelle.
-Es gibt noch keine Veröffentlichung.
+Geräte, die Seite mit ihrer Übersicht und die Schnittstelle „Alarm“ (jeder Bereich ein Gerät, das Programme
+und andere Software über die API des Systems lesen und schalten), mit ihren Tests. Es gibt noch keine
+Veröffentlichung.
 
 ![Die Übersicht](docs/screenshots/de/dashboard.png)
 

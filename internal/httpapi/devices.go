@@ -12,6 +12,7 @@ import (
 
 	"github.com/openccu-lite/lite-addon-alarm/internal/device"
 	"github.com/openccu-lite/lite-addon-alarm/internal/model"
+	"github.com/openccu-lite/lite-addon-alarm/internal/rpciface"
 )
 
 // The picker: the system's devices with the channels that can be a sensor or an output, what
@@ -127,6 +128,10 @@ func (s *server) devices(w http.ResponseWriter, r *http.Request) {
 	out := []DeviceJSON{}
 	down := []string{}
 	for _, i := range ifs {
+		// (the addon's own interface: its areas are no sensors and no outputs of an area)
+		if i.Name == rpciface.Interface {
+			continue
+		}
 		descs, err := s.o.Lister.Devices(ctx, i.Name)
 		if err != nil {
 			down = append(down, i.Name)

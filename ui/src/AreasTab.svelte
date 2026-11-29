@@ -124,7 +124,7 @@
             <h3 class="alm-span">{t('Switches')} <HelpLink topic="area-switches" /></h3>
             <label class="alm-check alm-span"><input type="checkbox" bind:checked={form.silent} data-testid="area-silent" /><span>{t('Silent alarm: intrusion, tamper and panic alarms make no sound (hazard alarms always do)')}</span></label>
             <label class="alm-check alm-span"><input type="checkbox" bind:checked={form.unreachable_is_alarm} data-testid="area-unreachable" /><span>{t('A watched sensor that becomes unreachable while armed counts as an alarm')}</span></label>
-            <label class="alm-check alm-span"><input type="checkbox" bind:checked={form.rpc_may_disarm} data-testid="area-rpc" /><span>{t('Clients of the system\'s interface (Node-RED, Home Assistant, MQTT) may disarm, silence and acknowledge; they may always arm')}</span></label>
+            <label class="alm-check alm-span"><input type="checkbox" bind:checked={form.rpc_may_disarm} data-testid="area-rpc" /><span>{t('Clients of the system\'s interface (Node-RED, Home Assistant, MQTT) may disarm, silence and acknowledge; they may always arm')} <HelpLink topic="interface" /></span></label>
             <label class="alm-check alm-span"><input type="checkbox" bind:checked={form.programs_may_bypass} data-testid="area-bypass" /><span>{t('Programs may arm anyway while sensors are open (the sensors are bypassed)')}</span></label>
         </form>
     {/if}

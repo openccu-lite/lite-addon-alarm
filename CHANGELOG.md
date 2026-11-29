@@ -40,3 +40,10 @@
   - behind the system's login: reading shows the dashboard, operating arms and disarms, only
     administering changes areas and tests outputs.
 - The guide, German and English, with pictures; the page's ?-icons open its sections.
+- The interface "Alarm": the alarm system is an interface of the system, and every area a device
+  there (`area-<key>`, type `ALARM-AREA`) that programs, Node-RED, an MQTT bridge or Home Assistant
+  read, follow and switch through the system's API. `STATE` has Home Assistant's alarm panel
+  states; `ARM`, `SILENCE`, `ACKNOWLEDGE` and `PANIC` are written. A client may always arm, never
+  over sensors that are not in order, and disarm, silence and acknowledge only where the area's
+  switch allows it; a refusal says why and is in the alarm log. The guide's chapter "Programs and
+  other software" has the datapoints, a key fob, a keypad, a schedule, and coming from a CCU.

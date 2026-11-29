@@ -5,7 +5,8 @@
 // store and the event stream) and sends the engine's commands to the outputs - sirens, lights,
 // switches - with the addon's own token. It serves the addon's page - the dashboard, the areas
 // with their sensors and outputs, the alarm log - on a loopback port the system's web server
-// proxies to. The lite-rpc interface comes in the next phase.
+// proxies to, and is an interface process of its own, "Alarm": every area a device that
+// lite-rpc offers like the radios' (internal/rpciface).
 package main
 
 import (
@@ -31,6 +32,7 @@ import (
 	"github.com/openccu-lite/lite-addon-alarm/internal/engine"
 	"github.com/openccu-lite/lite-addon-alarm/internal/httpapi"
 	"github.com/openccu-lite/lite-addon-alarm/internal/repo"
+	"github.com/openccu-lite/lite-addon-alarm/internal/rpciface"
 	"github.com/openccu-lite/lite-addon-alarm/internal/store"
 )
 
@@ -48,6 +50,7 @@ func run(args []string, stop chan os.Signal) error {
 	fs := flag.NewFlagSet("alarm", flag.ContinueOnError)
 	confDir := fs.String("conf-dir", "/usr/local/etc/config/addons/alarm", "the data directory (tree/: the areas as files, with their history; state/: each area's state and log; mode 0700)")
 	addonDir := fs.String("addon-dir", "/usr/local/addons/alarm", "the addon's directory (app/: the page)")
+	rpcPort := fs.Int("rpc-port", rpciface.Port, "the loopback port of the interface process \"Alarm\" (the manifest's runtime.rpc_interface; 0: a free one, -1: no interface)")
 	port := fs.Int("port", 8302, "the loopback port the system's web server proxies to (0: a free one)")
 	basePath := fs.String("base-path", "", "the path the page is served at (/addons/<id> by default)")
 	www := fs.String("www", "", "the built page (<addon-dir>/app by default)")
@@ -148,6 +151,35 @@ func run(args []string, stop chan os.Signal) error {
 		}
 	})
 	logf("%s: %d areas; the system is %s", version, len(areas), lite.Base())
+
+	// the interface process "Alarm": the areas as devices, on its own loopback port. Its
+	// commands enter the engine as a lite-rpc client's; what the engine tells goes to its
+	// subscribers as events.
+	if *rpcPort >= 0 {
+		varDir := filepath.Join(*addonDir, "var")
+		_ = os.MkdirAll(varDir, 0o755)
+		iface := rpciface.New(rpciface.Options{Backend: rpciface.EngineBackend{Engine: eng}, Version: version, Log: logf,
+			SubscribersFile: filepath.Join(varDir, "subscribers.json"),
+			Names:           rpciface.MetaNames{Client: &http.Client{Transport: &addonkit.AuthTransport{Source: token}, Timeout: 30 * time.Second}, Base: *system}})
+		il, err := addonkit.Listen(*rpcPort, "")
+		if err != nil {
+			return err
+		}
+		eng.Subscribe(func(string) { iface.Changed() })
+		isrv := &http.Server{Handler: iface.Handler(), ReadHeaderTimeout: 10 * time.Second}
+		go iface.Run(ctx)
+		go func() {
+			if err := isrv.Serve(il); err != nil && err != http.ErrServerClosed {
+				logf("the interface stopped: %v", err)
+			}
+		}()
+		defer func() {
+			sctx, done := context.WithTimeout(context.Background(), 2*time.Second)
+			defer done()
+			_ = isrv.Shutdown(sctx)
+		}()
+		logf("%s: the interface %s answers on %s", version, rpciface.Interface, il.Addr())
+	}
 
 	// the page: its files and its API on the loopback, behind the system's session
 	if *basePath == "" {

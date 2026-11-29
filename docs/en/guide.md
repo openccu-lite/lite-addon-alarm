@@ -156,3 +156,45 @@ Per output you choose the kinds of alarm it reacts to, for a siren its tone and 
 Every arming and disarming with who or what did it, every alarm with its sensor, bypassed sensors, silences and acknowledgements, warnings as they come and go, failed outputs, tests and changed settings - the newest first, by area and by what an entry is about, and as a CSV file. Each area keeps its newest 500 entries.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/en/log-dark.png"><img alt="The alarm log" src="../screenshots/en/log.png"></picture>
+
+## <a id="interface"></a>Programs and other software
+
+The alarm system is an interface of the system, called **Alarm**, beside the radio interfaces: every area is a device there. Whatever reads and switches devices through the system's API - programs of the Logic addon, Node-RED, an MQTT bridge, Home Assistant - sees an area like any other device, follows its datapoints and switches it. Nothing has to be set up for it; the devices appear when the areas do, with the areas' names.
+
+An area is the device `area-<key>` of the type `ALARM-AREA` (the key is the one in the page's address, `#/sensors/<key>`; it stays when the area is renamed). Its datapoints are on channel 1:
+
+| Datapoint | Type | | Meaning |
+| --- | --- | --- | --- |
+| `STATE` | list: `DISARMED`, `ARMING`, `ARMED_PERIMETER`, `ARMED_FULL`, `ENTRY_DELAY`, `TRIGGERED` | read | the area's state: disarmed, exit delay, perimeter, full protection, entry delay, alarm. They are Home Assistant's `disarmed`, `arming`, `armed_home`, `armed_away`, `pending` and `triggered`, in this order |
+| `ARM` | list: `DISARMED`, `PERIMETER`, `FULL` | write | arm at a level, or disarm; the entry's name or its number |
+| `ALARM` | yes/no | read | an alarm is running or is noted and not acknowledged |
+| `ALARM_KIND` | list: `NONE`, `INTRUSION`, `TAMPER`, `PANIC`, `HAZARD` | read | what kind the alarm is |
+| `ALARM_SENSOR` | text | read | the name of the sensor that raised it first |
+| `READY` | yes/no | read | nothing keeps the area from arming at full protection |
+| `OPEN_SENSORS` | number | read | how many sensors keep it from that |
+| `DELAY` | seconds | read | the length of the exit or entry delay that is running, 0 when none is: it changes at the start and at the end of a delay, not in between |
+| `SILENCE` | action | write | silence the siren |
+| `ACKNOWLEDGE` | action | write | acknowledge the alarm |
+| `PANIC` | action | write | raise a panic alarm |
+
+What a write may do is decided by the alarm system, not by who sends it:
+
+- **Arming is always possible** - but never over sensors that are not in order: the write is refused with the names of the sensors ("not ready: Kitchen window (open)"). `READY` says beforehand whether it will work. Arming anyway is done on the page only.
+- **Disarming, silencing and acknowledging are refused** unless the area's switch [Clients of the system's interface may disarm](#area-switches) is on. The system does not tell the alarm system which software made a call, so the switch is for all of them: a program of yours and every other client that holds a credential for the system.
+- A refused write answers with an error that says why, and stands in the alarm log as "Refused". Everything done this way is in the log as done by "Interface client".
+- An output cannot be tested, and an area cannot be changed, through the interface.
+
+Who may read and write at all is the system's: a credential that may read devices sees the areas, one that may operate devices switches them.
+
+### <a id="programs"></a>A key fob, a keypad, a schedule
+
+The alarm system has no remote controls, codes or timetables of its own: a program does that, with the area's device.
+
+- **A key fob or a wall button:** a program with the key's press as its trigger writes `ARM` of the area - `FULL` on one key, `DISARMED` on another. For the second the area's switch for clients must be on.
+- **A keypad** that checks its codes itself and reports "locked" and "unlocked" is used the same way: its report is the trigger.
+- **A schedule:** a program at a time of day writes `ARM` with `PERIMETER` in the evening. When a window is open the write is refused and the program's run says so - make `READY` a condition, or let the program tell you.
+- **What else should happen:** a light that shows the state, a spoken message during the entry delay, a message to your phone - programs with `STATE` or `ALARM` as their trigger.
+
+### <a id="from-ccu"></a>Coming from a CCU
+
+A CCU has no alarm system: there it is built from a system variable ("disarmed / armed at home / armed away") and a handful of programs. Here the area is that variable and those programs in one: its state is `STATE`, and the delays, the time-limited siren, the alarm memory and the log are built in. Programs that switched the variable switch `ARM` instead; programs that reacted to the variable react to `STATE`. An alarm variable taken over from the CCU ("Alarmzone 1") stays what it was, a variable; nothing connects it to an area.

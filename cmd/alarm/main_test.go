@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net"
@@ -17,6 +18,7 @@ import (
 	"github.com/openccu-lite/lite-addon-alarm/internal/fakesys"
 	"github.com/openccu-lite/lite-addon-alarm/internal/harness"
 	"github.com/openccu-lite/lite-addon-alarm/internal/model"
+	"github.com/openccu-lite/lite-addon-alarm/internal/rpciface"
 	"github.com/openccu-lite/lite-addon-alarm/internal/store"
 )
 
@@ -57,7 +59,7 @@ func TestRun(t *testing.T) {
 	stop := make(chan os.Signal, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- run([]string{"-conf-dir", conf, "-system", sys.URL, "-token-file", token, "-port", "0", "-no-session-check"}, stop)
+		done <- run([]string{"-conf-dir", conf, "-addon-dir", t.TempDir(), "-system", sys.URL, "-token-file", token, "-port", "0", "-rpc-port", "0", "-no-session-check"}, stop)
 	}()
 	for deadline := time.Now().Add(10 * time.Second); len(sys.Writes()) < 4; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
@@ -96,7 +98,7 @@ func TestRun(t *testing.T) {
 	}
 	os.RemoveAll(filepath.Join(conf, "state"))
 	os.WriteFile(filepath.Join(conf, "state"), nil, 0o644)
-	if err := run([]string{"-conf-dir", conf, "-system", sys.URL, "-port", "0"}, make(chan os.Signal, 1)); err == nil {
+	if err := run([]string{"-conf-dir", conf, "-system", sys.URL, "-port", "0", "-rpc-port", "0"}, make(chan os.Signal, 1)); err == nil {
 		t.Fatal("a state directory that is a file")
 	}
 	// areas that do not go together are told at the start
@@ -125,7 +127,7 @@ func TestStopDoesNotWaitForAnOpenPage(t *testing.T) {
 	stop := make(chan os.Signal, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- run([]string{"-conf-dir", conf, "-addon-dir", t.TempDir(), "-system", sys.URL, "-token-file", token, "-port", fmt.Sprint(port), "-no-session-check"}, stop)
+		done <- run([]string{"-conf-dir", conf, "-addon-dir", t.TempDir(), "-system", sys.URL, "-token-file", token, "-port", fmt.Sprint(port), "-rpc-port", "-1", "-no-session-check"}, stop)
 	}()
 	base := fmt.Sprintf("http://127.0.0.1:%d/addons/alarm/api/v1/overview", port)
 	var res *http.Response
@@ -168,5 +170,74 @@ func TestStopDoesNotWaitForAnOpenPage(t *testing.T) {
 	}
 	if err := <-polled; err != nil {
 		t.Fatalf("the waiting request was cut off instead of answered: %v", err)
+	}
+}
+
+func freePort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port
+}
+
+// The daemon is an interface process: its areas answer as devices on the interface's port, a
+// write there is a command of the engine, and a port that is taken is said at the start.
+func TestTheInterfaceAnswers(t *testing.T) {
+	conf, addon := t.TempDir(), t.TempDir()
+	tree, _ := store.Open(filepath.Join(conf, "tree"))
+	if _, _, err := tree.SaveArea(model.NewArea("flur", "Flur")); err != nil {
+		t.Fatal(err)
+	}
+	sys := fakesys.New(clock.System{})
+	defer sys.Close()
+	token := filepath.Join(t.TempDir(), "token")
+	os.WriteFile(token, []byte("olt_test\n"), 0o600)
+	port := freePort(t)
+	args := []string{"-conf-dir", conf, "-addon-dir", addon, "-system", sys.URL, "-token-file", token, "-port", "0", "-rpc-port", fmt.Sprint(port), "-no-session-check"}
+	stop := make(chan os.Signal, 1)
+	done := make(chan error, 1)
+	go func() { done <- run(args, stop) }()
+	url := fmt.Sprintf("http://127.0.0.1:%d/", port)
+	ctx := context.Background()
+	var list any
+	var err error
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if list, err = rpciface.Call(ctx, http.DefaultClient, url, "listDevices"); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the interface does not answer: %v", err)
+		}
+	}
+	if l := list.([]any); len(l) != 3 || l[0].(map[string]any)["ADDRESS"] != "area-flur" {
+		t.Fatalf("the devices: %v", list)
+	}
+	// the port is taken: a second daemon says so and does not start
+	if err := run([]string{"-conf-dir", t.TempDir(), "-addon-dir", t.TempDir(), "-system", sys.URL, "-token-file", token, "-port", "0", "-rpc-port", fmt.Sprint(port)}, make(chan os.Signal, 1)); err == nil {
+		t.Fatal("two daemons on one interface port")
+	}
+	if _, err := rpciface.Call(ctx, http.DefaultClient, url, "setValue", "area-flur:1", "PANIC", true); err != nil {
+		t.Fatal(err)
+	}
+	if v, err := rpciface.Call(ctx, http.DefaultClient, url, "getValue", "area-flur:1", "ALARM_KIND"); err != nil || v != 3 {
+		t.Fatalf("the panic alarm through the interface: %v %v", v, err)
+	}
+	// a subscriber is kept in the addon's own directory
+	if _, err := rpciface.Call(ctx, http.DefaultClient, url, "init", "http://127.0.0.1:9/", "test"); err != nil {
+		t.Fatal(err)
+	}
+	if b, err := os.ReadFile(filepath.Join(addon, "var", "subscribers.json")); err != nil || !strings.Contains(string(b), `"id":"test"`) {
+		t.Fatalf("the subscribers' file: %s %v", b, err)
+	}
+	stop <- syscall.SIGTERM
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(filepath.Join(conf, "state", "flur.state"))
+	if st, err := engine.DecodeState(b); err != nil || st.Memory == nil {
+		t.Fatalf("the state after the panic: %+v %v", st, err)
 	}
 }

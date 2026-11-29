@@ -7,8 +7,8 @@ memory and the alarm log.
 [Deutsch](README.md)
 
 **In development.** Done: the model, the file format, the state machine, the device integration and
-the page with its dashboard, with their tests. Still missing: the lite-rpc interface. There is no
-release yet.
+the page with its dashboard, and the interface "Alarm" (every area a device that programs and other
+software read and switch through the system's API), with their tests. There is no release yet.
 
 ![The dashboard](docs/screenshots/en/dashboard.png)
 

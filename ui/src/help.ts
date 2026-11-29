@@ -23,6 +23,9 @@ export const TOPICS = [
     'outputs',
     'output-test',
     'log',
+    'interface',
+    'programs',
+    'from-ccu',
 ] as const;
 export type Topic = (typeof TOPICS)[number];
 
