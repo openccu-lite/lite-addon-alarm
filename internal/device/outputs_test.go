@@ -3,6 +3,7 @@ package device
 import (
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -80,7 +81,12 @@ func TestOutputsOrderAndGap(t *testing.T) {
 			t.Errorf("call %d went out after %s, want %s", i, since(calls[i]), want)
 		}
 	}
-	same(t, "the results", r.results.take(), []string{tPlug + ": ok", tSiren2 + ": ok", tSiren + ": ok", tDimmer + ": ok", tOld + ": ok"})
+	// (the two stops go out without a gap between them: which answer is told first is not said)
+	results := r.results.take()
+	if len(results) >= 2 {
+		sort.Strings(results[:2])
+	}
+	same(t, "the results", results, []string{tPlug + ": ok", tSiren2 + ": ok", tSiren + ": ok", tDimmer + ": ok", tOld + ": ok"})
 	if w := r.out.Waiting(); len(w) != 0 {
 		t.Errorf("still waiting: %v", w)
 	}
