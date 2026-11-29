@@ -1,8 +1,9 @@
 # The devices
 
 The alarm system reads its sensors and switches its outputs through the system's own interface
-(lite-rpc) with the addon's token; it needs the right to operate devices (`rpc:operate`) and nothing
-else. It speaks to no device directly and pairs, configures and links nothing: that stays with
+(lite-rpc) with the addon's token; it needs the right to operate devices (`rpc:operate`), and the right
+to configure them (`rpc:configure`) for one call only: telling the interface process which keys it
+uses (see [Control devices](#control-devices)). It changes no device's settings. It speaks to no device directly and pairs, configures and links nothing: that stays with
 Homematic Manager.
 
 Which channel is what is read from the channel's own description, as the interface process gives it.
@@ -77,9 +78,20 @@ The control devices of an area are datapoints of this kind - a press that is rep
 - A datapoint that is no reported press, or a press other than these three, is refused when the area
   is saved; in a file edited by hand it is said in the service's log at the start, and does nothing.
 
-Whether a battery-powered HmIP remote control reports its key presses to the system at all is the
-system's and the device's matter: a key whose presses do not show in the column "Last press" is not
-heard by the alarm system either.
+**HmIP keys are told that they are used.** An HmIP key reports its presses to the system only while
+somebody has said that its datapoint is used; on a CCU the logic layer says it for the keys its
+programs use. Here the alarm system says it itself: `reportValueUsage` with the channel, the datapoint and a count,
+on `HmIP-RF` for every `PRESS_SHORT`, `PRESS_LONG`, `PRESS_LOCK` and `PRESS_UNLOCK` of its control
+devices and key sensors - at the start, and whenever an area's file changes; the count is how many
+uses the areas have, 0 when the last one went. The interface process keeps one count per datapoint,
+whoever sets it: another addon that uses the same key is told nothing by this, and a key removed
+here goes to 0 even if something else still relies on it - say it again there. A use that went away
+while the addon was not running is not taken back. A device that must be reached first (the process
+answers "no") is tried again every 10 minutes. Classic (BidCos-RF) keys report without it.
+
+Whether a battery-powered HmIP remote control then reports its key presses is still the device's
+matter: a key whose presses do not show in the column "Last press" is not heard by the alarm system
+either.
 
 ## Reading at the start and after an interruption
 
@@ -221,8 +233,8 @@ descriptions and held by tests against a simulated one. Still to be heard and se
 - the outdoor siren's own limits;
 - the keypad HmIP-WKP: no keypad was on the bench. That its lock and unlock events arrive like key
   presses, and that channels 1 and 2 belong to its first code, is read from its description alone;
-- whether an HmIP remote control or key fob reports its key presses without anything else in the
-  system using the key (the system's own virtual keys do);
+- whether an HmIP remote control or key fob reports its key presses once the alarm system has told
+  the interface process that the key is used (the system's own virtual keys report without it);
 - the MP3 player HmIP-MP3P: no player was on the bench yet. What it is sent is built on its
   description: that `DURATION_VALUE` ends the playing, that the sound is repeated within it, and that
   `LEVEL` 0 stops what plays, are to be heard on a real one.

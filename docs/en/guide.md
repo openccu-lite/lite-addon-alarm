@@ -236,6 +236,7 @@ The keys and codes that arm and disarm an area from the wall and from your pocke
 <picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/en/controls-dark.png"><img alt="The control devices of an area" src="../screenshots/en/controls.png"></picture>
 
 - **A control device always works.** The area's switch for software that speaks to the system is not about it: an area that no software may arm is still armed and disarmed by its keys.
+- **HmIP keys are told that they are used:** a key of an HmIP remote or wall button reports its presses only while the system has been told that it is used; the alarm system says so for every key it uses (the document "The devices" says how).
 - **It is the short press that counts.** A long press repeats for as long as the key is held; it stays what it is for a [panic sensor](#sensor-kinds).
 - **A key is a control device or a sensor, not both:** a key that arms an area cannot also be a panic sensor, of this area or another - one press would do two things. Such a choice is refused when it is saved. The same key can be a control device of several areas: one press then arms the house and the garage.
 - **Open sensors:** a key does not arm over sensors that are not in order. The arming is refused and the alarm log names the sensors - unless the area's switch [Control devices may arm anyway](#area-switches) is on: then they are bypassed, as on the page. A siren with confirmation tones tells at the door whether the arming was taken.

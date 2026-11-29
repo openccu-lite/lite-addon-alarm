@@ -2,7 +2,9 @@
 
 Die Alarmanlage liest ihre Melder und schaltet ihre Signalgeber über die Schnittstelle des Systems
 (lite-rpc) mit dem Token des Addons; sie braucht das Recht, Geräte zu bedienen (`rpc:operate`), und
-sonst nichts. Sie spricht kein Gerät direkt an und lernt nichts an, konfiguriert nichts und
+das Recht, sie zu konfigurieren (`rpc:configure`), für einen einzigen Aufruf: dem
+Schnittstellenprozess zu sagen, welche Tasten sie verwendet (siehe [Bedienteile](#bedienteile)). Sie
+ändert keine Einstellung eines Geräts. Sie spricht kein Gerät direkt an und lernt nichts an, konfiguriert nichts und
 verknüpft nichts: das bleibt beim Homematic Manager.
 
 Welcher Kanal was ist, steht in der Beschreibung des Kanals, wie der Schnittstellenprozess sie
@@ -83,9 +85,22 @@ gelesen wird:
   wird beim Speichern des Bereichs abgelehnt; in einer von Hand bearbeiteten Datei steht es beim
   Start im Protokoll des Dienstes, und er tut nichts.
 
-Ob eine batteriebetriebene HmIP-Fernbedienung ihre Tastendrücke überhaupt an das System meldet, ist
-Sache des Systems und des Geräts: eine Taste, deren Tastendrücke nicht in der Spalte „Letzte
-Betätigung“ erscheinen, hört auch die Alarmanlage nicht.
+**HmIP-Tasten wird gesagt, dass sie verwendet werden.** Eine HmIP-Taste meldet ihre Tastendrücke an
+das System nur, solange jemand gesagt hat, dass ihr Datenpunkt verwendet wird; auf einer CCU sagt es
+die Logikschicht für die Tasten, die ihre Programme verwenden. Hier sagt es die Alarmanlage selbst mit
+`reportValueUsage` (Kanal, Datenpunkt, Anzahl) auf `HmIP-RF` für jedes `PRESS_SHORT`,
+`PRESS_LONG`, `PRESS_LOCK` und `PRESS_UNLOCK` ihrer Bedienteile und Tastenmelder – beim Start und
+immer, wenn sich die Datei eines Bereichs ändert; die Anzahl ist, wie oft die Bereiche ihn verwenden,
+0, wenn die letzte Verwendung wegfiel. Der Schnittstellenprozess hält eine Anzahl je Datenpunkt, wer
+sie auch setzt: ein anderes Addon, das dieselbe Taste verwendet, erfährt davon nichts, und eine hier
+entfernte Taste geht auf 0, auch wenn sich noch etwas anderes auf sie verlässt – sagen Sie es dort
+noch einmal. Eine Verwendung, die wegfiel, während das Addon nicht lief, wird nicht zurückgenommen.
+Ein Gerät, das erst erreicht werden muss (der Prozess antwortet „nein“), wird alle 10 Minuten wieder
+gefragt. Klassische (BidCos-RF) Tasten melden ohne das.
+
+Ob eine batteriebetriebene HmIP-Fernbedienung dann ihre Tastendrücke meldet, bleibt Sache des Geräts:
+eine Taste, deren Tastendrücke nicht in der Spalte „Letzte Betätigung“ erscheinen, hört auch die
+Alarmanlage nicht.
 
 ## Lesen beim Start und nach einer Unterbrechung
 
@@ -238,8 +253,9 @@ noch zu hören und zu sehen:
 - das Keypad HmIP-WKP: auf dem Prüftisch stand keines. Dass seine Sperr- und Entsperr-Ereignisse wie
   Tastendrücke ankommen und dass die Kanäle 1 und 2 zu seinem ersten Code gehören, ist allein aus
   seiner Beschreibung gelesen;
-- ob eine HmIP-Fernbedienung oder Schlüsselbundfernbedienung ihre Tastendrücke meldet, ohne dass
-  sonst etwas im System die Taste verwendet (die virtuellen Tasten des Systems tun es);
+- ob eine HmIP-Fernbedienung oder Schlüsselbundfernbedienung ihre Tastendrücke meldet, sobald die
+  Alarmanlage dem Schnittstellenprozess gesagt hat, dass die Taste verwendet wird (die virtuellen
+  Tasten des Systems melden ohne das);
 - der MP3-Player HmIP-MP3P: noch kein Player war auf dem Tisch. Was er gesendet bekommt, beruht auf
   seiner Beschreibung: dass `DURATION_VALUE` das Spielen beendet, dass der Klang darin wiederholt
   wird und dass `LEVEL` 0 stoppt, was spielt, ist an einem echten zu hören.

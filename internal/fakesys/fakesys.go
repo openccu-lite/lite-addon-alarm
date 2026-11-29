@@ -148,6 +148,10 @@ type Server struct {
 	broken   bool
 	// ever notes an output that was ever switched on without a time limit
 	ever []string
+	// usage is what reportValueUsage set, by "Interface/ADDRESS:CH/PARAM"; unreached answers
+	// it false for a device (it must be reached first)
+	usage     map[string]int
+	unreached map[string]bool
 }
 
 // New starts a fake system on a clock: the devices' own time limits run on it.
@@ -393,6 +397,28 @@ func (s *Server) Writes() []Write {
 	return append([]Write(nil), s.writes...)
 }
 
+// Usage answers what reportValueUsage set, by "Interface/ADDRESS:CH/PARAM".
+func (s *Server) Usage() map[string]int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := map[string]int{}
+	for k, v := range s.usage {
+		out[k] = v
+	}
+	return out
+}
+
+// Unreached makes reportValueUsage answer false for a device ("Interface/ADDRESS") until it is
+// reached again.
+func (s *Server) Unreached(device string, on bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.unreached == nil {
+		s.unreached = map[string]bool{}
+	}
+	s.unreached[device] = on
+}
+
 // Doing answers what an output ("Interface/ADDRESS:CH") does at the fake's time.
 func (s *Server) Doing(ch string) Doing {
 	s.mu.Lock()
@@ -575,6 +601,27 @@ func (s *Server) call(iface, method string, params []any) (any, string) {
 		address, _ := params[0].(string)
 		values, _ := params[2].(map[string]any)
 		return nil, s.put(iface, address, values)
+	case "reportValueUsage":
+		// (as hmipserver: the count of a datapoint is set, whoever sends it)
+		address, _ := params[0].(string)
+		param, _ := params[1].(string)
+		n, _, ok := number(params[2])
+		if len(params) != 3 || s.channels[iface+"/"+address] == nil || !ok {
+			return nil, "Invalid device"
+		}
+		if s.unreached[iface+"/"+strings.SplitN(address, ":", 2)[0]] {
+			return false, ""
+		}
+		if s.usage == nil {
+			s.usage = map[string]int{}
+		}
+		key := iface + "/" + address + "/" + param
+		if n == 0 {
+			delete(s.usage, key)
+		} else {
+			s.usage[key] = int(n)
+		}
+		return true, ""
 	}
 	return nil, method + ": unknown method name"
 }

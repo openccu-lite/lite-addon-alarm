@@ -28,6 +28,8 @@ type Layer struct {
 	Catalog *Catalog
 	Outputs *Outputs
 	Reader  *Reader
+	// Usage tells the interface process which keys the areas use (reportValueUsage).
+	Usage *Usage
 }
 
 // New makes a device layer on a client of the system. It does nothing until Run; commands the
@@ -35,7 +37,8 @@ type Layer struct {
 func New(clk clock.Clock, lite Client, logf func(format string, args ...any)) *Layer {
 	cat := &Catalog{Lite: lite, Clock: clk}
 	out := &Outputs{Clock: clk, Lite: lite, Catalog: cat, Log: logf}
-	return &Layer{Catalog: cat, Outputs: out, Reader: &Reader{Lite: lite, Catalog: cat, Outputs: out, Log: logf}}
+	return &Layer{Catalog: cat, Outputs: out, Reader: &Reader{Lite: lite, Catalog: cat, Outputs: out, Log: logf},
+		Usage: &Usage{Lite: lite, Clock: clk, Log: logf}}
 }
 
 // Send is the engine's Outputs.
@@ -47,6 +50,7 @@ func (l *Layer) Send(cmd engine.Command) { l.Outputs.Send(cmd) }
 func (l *Layer) SetAreas(areas []*model.Area) {
 	l.Outputs.SetAreas(areas)
 	l.Reader.SetAreas(areas)
+	l.Usage.SetAreas(areas)
 }
 
 // Check holds an area's file to the devices before it is saved (CheckArea).
@@ -58,6 +62,12 @@ func (l *Layer) Check(ctx context.Context, a *model.Area) ([]Problem, error) {
 func (l *Layer) Run(ctx context.Context, eng Engine) {
 	l.Outputs.Attach(eng)
 	l.Reader.Sink = eng
+	used := make(chan struct{})
+	go func() {
+		l.Usage.Run(ctx)
+		close(used)
+	}()
 	l.Reader.Run(ctx)
 	l.Outputs.Close()
+	<-used
 }

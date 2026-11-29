@@ -386,3 +386,30 @@ func TestPlayer(t *testing.T) {
 		t.Errorf("the account of writes without a limit: %v", u)
 	}
 }
+
+// reportValueUsage: the count of a datapoint is set; 0 forgets it; a device that must be reached
+// first answers false; a channel that is none is refused.
+func TestReportValueUsage(t *testing.T) {
+	_, s, lite := newFake(t)
+	s.Add("HmIP-KRCA", "KR1")
+	call := func(args ...any) (string, error) {
+		raw, err := lite.Call(context.Background(), "HmIP-RF", "reportValueUsage", args...)
+		return string(raw), err
+	}
+	if r, err := call("KR1:1", "PRESS_SHORT", 2); err != nil || r != "true" || s.Usage()["HmIP-RF/KR1:1/PRESS_SHORT"] != 2 {
+		t.Fatalf("%s %v %v", r, err, s.Usage())
+	}
+	if r, err := call("KR1:1", "PRESS_SHORT", 0); err != nil || r != "true" || len(s.Usage()) != 0 {
+		t.Fatalf("0: %s %v %v", r, err, s.Usage())
+	}
+	s.Unreached("HmIP-RF/KR1", true)
+	if r, err := call("KR1:2", "PRESS_SHORT", 1); err != nil || r != "false" || len(s.Usage()) != 0 {
+		t.Fatalf("unreached: %s %v", r, err)
+	}
+	if _, err := call("NOPE:1", "PRESS_SHORT", 1); err == nil {
+		t.Fatal("a channel that is none")
+	}
+	if _, err := call("KR1:1", "PRESS_SHORT"); err == nil {
+		t.Fatal("without a count")
+	}
+}
