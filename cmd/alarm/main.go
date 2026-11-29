@@ -218,9 +218,13 @@ func run(args []string, stop chan os.Signal) error {
 	go func() { served <- srv.Serve(l) }()
 	defer func() {
 		release()
-		sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		// the waiting requests are answered now; a second is plenty for them to go out. What is
+		// left then is a connection a browser opened and never used - the server would wait
+		// five seconds for it - and that is closed.
+		sctx, cancel := context.WithTimeout(context.Background(), time.Second)
 		defer cancel()
 		_ = srv.Shutdown(sctx)
+		_ = srv.Close()
 	}()
 	logf("%s: serving %s on %s", version, *basePath, l.Addr())
 
