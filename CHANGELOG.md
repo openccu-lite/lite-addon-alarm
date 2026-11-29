@@ -1,6 +1,6 @@
 # Changelog
 
-## [1.0.0-dev.1] - 2026-11-30
+## [1.0.0-dev.1] - 2026-11-29
 
 - **Pre-alarm:** while an area is armed at full protection, outdoor sensors - motion detectors
   outside and cameras that call a webhook - switch on the outputs marked "at a pre-alarm": lights

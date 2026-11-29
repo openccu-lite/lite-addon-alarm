@@ -6,7 +6,7 @@
     "de": "Alarmanlage: Bereiche, Hüllschutz und Vollschutz, Eingangs- und Ausgangsverzögerung",
     "en": "Alarm system: areas, perimeter and full protection, entry and exit delay"
   },
-  "version": "1.0.0-dev.0",
+  "version": "1.0.0-dev.1",
   "homepage": "https://github.com/openccu-lite/lite-addon-alarm",
   "licence": "MIT",
   "changelog": "https://github.com/openccu-lite/lite-addon-alarm/blob/main/CHANGELOG.md",
