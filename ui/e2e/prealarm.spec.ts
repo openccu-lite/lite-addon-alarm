@@ -82,7 +82,7 @@ test('a camera is a webhook sensor: its address, a new token, the list of addres
     await expect(row.getByTestId('sensor-last')).not.toHaveText('–');
     expect((await call(token, '172.16.0.9')).status).toBe(403);
     expect((await call(token)).status).toBe(403);
-    expect((await call(token.slice(0, 39) + 'x', '10.1.2.3')).status).toBe(404);
+    expect((await call(token.slice(0, 39) + (token.endsWith('x') ? 'y' : 'x'), '10.1.2.3')).status).toBe(404);
     expect((await call(token, '10.1.2.3', 'DELETE')).status).toBe(405);
 
     // editing it keeps its token; the dialog is the camera's
