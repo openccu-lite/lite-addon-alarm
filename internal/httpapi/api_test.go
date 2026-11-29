@@ -186,6 +186,13 @@ func TestOverviewAndRights(t *testing.T) {
 	if len(o.Log) != 1 || o.Log[0].Area != haus || o.Log[0].AreaName != "Haus" || o.Log[0].Event != engine.LogResumed {
 		t.Fatalf("log: %+v", o.Log)
 	}
+	// the addon that sends messages: not there unless the daemon says so
+	if o.Notify {
+		t.Fatal("notify is installed without anybody saying so")
+	}
+	if with := newRig(t, func(o *Options) { o.Notify = func() bool { return true } }, harness.House()); !with.overview().Notify {
+		t.Fatal("notify is installed and the overview does not say so")
+	}
 	// what a session may do follows its level; without a session nothing is checked (development)
 	for level, rights := range map[string]string{"administer": RightsAdmin, "configure": RightsOperate, "operate": RightsOperate, "read": RightsRead, "": RightsRead, "none": RightsAdmin} {
 		r.level = level

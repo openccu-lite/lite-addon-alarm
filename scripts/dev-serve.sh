@@ -7,7 +7,7 @@
 #   ALARM_CONF_DIR names one. The page is served from ui/dist (npm run build first).
 #
 #   The interface "Alarm" answers on the page's port plus 1000 (19311). ALARM_PORT and
-#   ALARM_SYSTEM_PORT name other ports; ALARM_SEED names a directory whose
+#   ALARM_SYSTEM_PORT name other ports; ALARM_NOTIFY=1 makes the page believe lite-addon-notify is installed; ALARM_SEED names a directory whose
 #   content becomes the tree (areas/); TZ is the daemon's time zone.
 #
 set -e
@@ -25,10 +25,11 @@ if [ -n "$ALARM_SEED" ]; then
     mkdir -p "$DIR/tree"
     cp -r "$ALARM_SEED"/. "$DIR/tree/"
 fi
+[ -n "$ALARM_NOTIFY" ] && touch "$DIR/notify-rc"
 build/fakesystem -addr "127.0.0.1:$SYSTEM_PORT" &
 FAKE=$!
 sleep 0.5
-build/alarm-dev -system "http://127.0.0.1:$SYSTEM_PORT" -no-session-check -port "$PORT" -rpc-port "$((PORT + 1000))" -conf-dir "$DIR" -addon-dir "$DIR/addon" -www ui/dist -token-file "$DIR/token" &
+build/alarm-dev -system "http://127.0.0.1:$SYSTEM_PORT" -no-session-check -port "$PORT" -rpc-port "$((PORT + 1000))" -notify-rc "$DIR/notify-rc" -conf-dir "$DIR" -addon-dir "$DIR/addon" -www ui/dist -token-file "$DIR/token" &
 DAEMON=$!
 trap 'kill $DAEMON $FAKE 2>/dev/null' EXIT INT TERM
 wait $DAEMON

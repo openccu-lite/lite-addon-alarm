@@ -103,3 +103,26 @@ test('a system has at most eight areas', async ({page}) => {
     const fit = await page.evaluate(() => ({page: document.documentElement.scrollWidth, window: document.documentElement.clientWidth}));
     expect(fit.page).toBe(fit.window);
 });
+
+// Messages are the addon Notify's: the page says whether it is installed, and then which rules
+// make messages of an area's datapoints. (The second daemon of the configuration runs as if
+// Notify were installed.)
+test('the page says how an alarm becomes a message, with and without the addon that sends them', async ({page}) => {
+    await page.goto('./#/areas');
+    await expect(page.getByTestId('notify-missing')).toContainText('sends no messages itself');
+    await expect(page.getByTestId('notify-rules')).toHaveCount(0);
+    await expect(page.getByTestId('help-notifications')).toHaveAttribute('href', 'docs/en/#notifications');
+
+    const base = 'http://127.0.0.1:18312/addons/alarm/';
+    await fetch(`${base}api/v1/areas`, {method: 'POST', headers: {'X-CCU-Addon-Request': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({area: {name: 'Werkstatt', exit_delay: {perimeter: 0, full: 30}, entry_delay: 30, alarm_duration: 180, light_duration: 3600, alarms_per_arming: 3, sensors: [], outputs: []}})});
+    await page.goto(`${base}#/areas`);
+    await expect(page.getByTestId('notify-installed')).toContainText('Notify is installed');
+    await expect(page.getByTestId('notify-open')).toHaveAttribute('href', '/nav/notify');
+    await expect(page.getByTestId('notify-device-werkstatt')).toHaveText('area-werkstatt:1');
+    await expect(page.getByTestId('notify-rule-alarm')).toContainText('ALARM_SENSOR');
+    await expect(page.getByTestId('notify-rule-full')).toContainText('is equal to 3');
+    await expect(page.getByTestId('notify-rules').locator('tbody tr')).toHaveCount(7);
+    // nothing reaches out of the window, at a phone's width either
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
+    await fetch(`${base}api/v1/areas/werkstatt`, {method: 'DELETE', headers: {'X-CCU-Addon-Request': '1'}});
+});

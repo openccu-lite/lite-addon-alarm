@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net"
@@ -196,7 +197,9 @@ func TestTheInterfaceAnswers(t *testing.T) {
 	token := filepath.Join(t.TempDir(), "token")
 	os.WriteFile(token, []byte("olt_test\n"), 0o600)
 	port := freePort(t)
-	args := []string{"-conf-dir", conf, "-addon-dir", addon, "-system", sys.URL, "-token-file", token, "-port", "0", "-rpc-port", fmt.Sprint(port), "-no-session-check"}
+	page := freePort(t)
+	marker := filepath.Join(t.TempDir(), "notify")
+	args := []string{"-conf-dir", conf, "-addon-dir", addon, "-system", sys.URL, "-token-file", token, "-port", fmt.Sprint(page), "-rpc-port", fmt.Sprint(port), "-notify-rc", marker, "-no-session-check"}
 	stop := make(chan os.Signal, 1)
 	done := make(chan error, 1)
 	go func() { done <- run(args, stop) }()
@@ -211,6 +214,34 @@ func TestTheInterfaceAnswers(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatalf("the interface does not answer: %v", err)
 		}
+	}
+	// the page is told whether the addon that sends messages is installed: its service script is there
+	notify := func() bool {
+		var res *http.Response
+		for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+			// (the page's port opens after the interface's)
+			if res, err = http.Get(fmt.Sprintf("http://127.0.0.1:%d/addons/alarm/api/v1/overview", page)); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal(err)
+			}
+		}
+		defer res.Body.Close()
+		var o struct {
+			Notify bool `json:"notify"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&o); err != nil {
+			t.Fatal(err)
+		}
+		return o.Notify
+	}
+	if notify() {
+		t.Fatal("notify without its script")
+	}
+	os.WriteFile(marker, nil, 0o755)
+	if !notify() {
+		t.Fatal("notify's script is there and the page is not told")
 	}
 	if l := list.([]any); len(l) != 3 || l[0].(map[string]any)["ADDRESS"] != "area-flur" {
 		t.Fatalf("the devices: %v", list)

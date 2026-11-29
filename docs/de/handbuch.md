@@ -195,6 +195,22 @@ Die Alarmanlage hat keine eigenen Fernbedienungen, Codes oder Zeitpläne: das tu
 - **Ein Zeitplan:** ein Programm zu einer Uhrzeit schreibt abends `ARM` mit `PERIMETER`. Ist ein Fenster offen, wird das Schreiben abgelehnt, und der Lauf des Programms sagt es – machen Sie `READY` zur Bedingung, oder lassen Sie sich vom Programm benachrichtigen.
 - **Was sonst geschehen soll:** ein Licht, das den Zustand zeigt, eine Ansage während der Eingangsverzögerung, eine Nachricht auf Ihr Telefon – Programme mit `STATE` oder `ALARM` als Auslöser.
 
+### <a id="notifications"></a>Benachrichtigungen
+
+Die Alarmanlage sendet selbst keine Nachrichten. Das tut das Addon **Notify** – per Pushover, Telegram, E-Mail und mehr –, und es liest die Datenpunkte eines Bereichs wie die jedes Geräts: eine *Datenpunkt-Regel* in Notify auf einen Datenpunkt des Bereichsgeräts macht die Nachricht. Ist Notify installiert, nennt die Seite Bereiche die Geräte der Bereiche und diese Regeln:
+
+| Eine Nachricht für | Datenpunkt | Bedingung | Priorität | Auch wenn es vorbei ist |
+| --- | --- | --- | --- | --- |
+| einen Alarm, mit dem Melder, der ihn ausgelöst hat | `ALARM_SENSOR` | ist ungleich nichts (den Wert leer lassen) | hoch | ja: die Nachricht schließt sich, wenn der Alarm bestätigt wird |
+| einen Alarm, ohne den Melder | `ALARM` | ist wahr | hoch | ja |
+| nur einen Panikalarm | `ALARM_KIND` | ist gleich 3 (1 Einbruch, 2 Sabotage, 4 Gefahr) | hoch | ja |
+| scharf oder unscharf geschaltet | `STATE` | ist gleich 3 (Vollschutz), 2 (Hüllschutz) oder 0 (unscharf) | normal | nein |
+| ein Fenster blieb offen | `READY` | ist falsch, länger als eine Zeit Ihrer Wahl | normal | ja |
+
+In Notify: eine neue Regel der Art „Datenpunkt“, die Schnittstelle **Alarm**, das Gerät `area-<Schlüssel>` mit seinem Kanal 1, Datenpunkt und Bedingung aus der Tabelle, und die Kanäle, an die die Nachricht geht. Für einen Alarm lassen Sie die Regel die Ruhezeiten übergehen.
+
+Ein nicht erreichbarer Melder und eine schwache Batterie sind Servicemeldungen der Geräte selbst; dafür hat Notify eine eigene Regel. Ohne Notify kann auch ein Programm eine Nachricht senden: mit `ALARM` als Auslöser.
+
 ### <a id="from-ccu"></a>Umstieg von einer CCU
 
 Eine CCU hat keine Alarmanlage: dort baut man sie aus einer Systemvariablen („unscharf / intern scharf / extern scharf“) und einer Handvoll Programme. Hier ist der Bereich diese Variable und diese Programme in einem: sein Zustand ist `STATE`, und die Verzögerungen, die zeitbegrenzte Sirene, der Alarmspeicher und das Protokoll sind eingebaut. Programme, die die Variable geschaltet haben, schalten stattdessen `ARM`; Programme, die auf die Variable reagiert haben, reagieren auf `STATE`. Eine von der CCU übernommene Alarmvariable („Alarmzone 1“) bleibt, was sie war, eine Variable; nichts verbindet sie mit einem Bereich.

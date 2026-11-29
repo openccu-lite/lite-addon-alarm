@@ -1290,6 +1290,36 @@ button.alm-danger {
     font-weight: 650;
 }
 
+/* the rules for the addon that sends messages */
+.alm-notify {
+    margin-top: 22px;
+    max-width: 72rem;
+}
+
+.alm-notify-rules {
+    width: 100%;
+    margin: 8px 0;
+    border-collapse: collapse;
+    font-size: var(--hmm-font-size-grid, 12px);
+}
+
+.alm-notify-rules th,
+.alm-notify-rules td {
+    padding: 5px 8px;
+    border-bottom: 1px solid var(--hmm-border-muted);
+    text-align: left;
+    vertical-align: top;
+}
+
+.alm-notify-rules th {
+    color: var(--hmm-fg-muted);
+    font-weight: 600;
+}
+
+.alm-notify-device {
+    white-space: nowrap;
+}
+
 /* the areas */
 .alm-arealist {
     display: grid;

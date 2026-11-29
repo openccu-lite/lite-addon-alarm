@@ -7,6 +7,7 @@
     import ConfirmDialog from './ConfirmDialog.svelte';
     import HelpLink from './HelpLink.svelte';
     import Icon from './Icon.svelte';
+    import NotifyCard from './NotifyCard.svelte';
     import {checkArea, cloneArea, LIMITS, newArea, span, statusLabel, toneOf, type Area, type AreaConfig, type Overview, type SaveResult} from './model.js';
 
     let {overview, onsave, onremove}: {overview: Overview; onsave: (cfg: AreaConfig, create: boolean) => Promise<SaveResult>; onremove: (key: string) => Promise<string>} = $props();
@@ -96,6 +97,8 @@
         {/each}
     </div>
 </section>
+
+<NotifyCard {overview} />
 
 <Dialog open={form !== null} title={creating ? t('New area') : t('Edit the area')} width="min(36rem, calc(100vw - 24px))" minWidth={280} movable={false} onclose={() => (form = null)} testId="area-dialog">
     {#if form}

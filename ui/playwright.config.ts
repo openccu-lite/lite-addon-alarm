@@ -26,10 +26,11 @@ export default defineConfig({
             reuseExistingServer: false,
             timeout: 120_000,
         },
-        // a second one without any area: the empty dashboard, the first area
+        // a second one without any area: the empty dashboard, the first area - and with the addon
+        // that sends messages "installed"
         {
             command: '../scripts/dev-serve.sh',
-            env: {ALARM_PORT: '18312', ALARM_SYSTEM_PORT: '18092', TZ: 'Europe/Berlin'},
+            env: {ALARM_PORT: '18312', ALARM_SYSTEM_PORT: '18092', ALARM_NOTIFY: '1', TZ: 'Europe/Berlin'},
             url: 'http://127.0.0.1:18312/addons/alarm/api/v1/health',
             reuseExistingServer: false,
             timeout: 120_000,

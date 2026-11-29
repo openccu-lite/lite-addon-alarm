@@ -195,6 +195,22 @@ The alarm system has no remote controls, codes or timetables of its own: a progr
 - **A schedule:** a program at a time of day writes `ARM` with `PERIMETER` in the evening. When a window is open the write is refused and the program's run says so - make `READY` a condition, or let the program tell you.
 - **What else should happen:** a light that shows the state, a spoken message during the entry delay, a message to your phone - programs with `STATE` or `ALARM` as their trigger.
 
+### <a id="notifications"></a>Notifications
+
+The alarm system sends no messages itself. The addon **Notify** does - by Pushover, Telegram, email and more - and it reads an area's datapoints like any device's: a *datapoint rule* in Notify on a datapoint of the area's device makes the message. When Notify is installed, the Areas page lists the areas' devices and these rules:
+
+| A message for | Datapoint | Condition | Priority | Also when it is over |
+| --- | --- | --- | --- | --- |
+| an alarm, with the sensor that raised it | `ALARM_SENSOR` | is not equal to nothing (leave the value empty) | high | yes: the message closes when the alarm is acknowledged |
+| an alarm, without the sensor | `ALARM` | is true | high | yes |
+| a panic alarm only | `ALARM_KIND` | is equal to 3 (1 intrusion, 2 tamper, 4 hazard) | high | yes |
+| armed or disarmed | `STATE` | is equal to 3 (full protection), 2 (perimeter) or 0 (disarmed) | normal | no |
+| a window left open | `READY` | is false, for longer than a time you choose | normal | yes |
+
+In Notify: a new rule of the kind "datapoint", the interface **Alarm**, the device `area-<key>` with its channel 1, the datapoint and the condition from the table, and the channels the message goes to. For an alarm let the rule ignore the quiet hours.
+
+A sensor that cannot be reached and a low battery are service messages of the devices themselves; Notify has a rule of its own for those. Without Notify a program can send a message as well: with `ALARM` as its trigger.
+
 ### <a id="from-ccu"></a>Coming from a CCU
 
 A CCU has no alarm system: there it is built from a system variable ("disarmed / armed at home / armed away") and a handful of programs. Here the area is that variable and those programs in one: its state is `STATE`, and the delays, the time-limited siren, the alarm memory and the log are built in. Programs that switched the variable switch `ARM` instead; programs that reacted to the variable react to `STATE`. An alarm variable taken over from the CCU ("Alarmzone 1") stays what it was, a variable; nothing connects it to an area.

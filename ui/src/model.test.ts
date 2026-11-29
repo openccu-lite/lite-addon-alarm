@@ -327,6 +327,12 @@ describe('the log', () => {
         expect(text('refused', {detail: 'acknowledge: not allowed for this source'})).toBe('Acknowledging refused: not allowed for this source');
         expect(text('refused', {detail: 'test: not allowed for this source', sensors: ['Sirene']})).toBe('Test refused - not allowed for this source: Sirene');
         expect(text('refused', {detail: 'test: only while disarmed and no alarm is running', sensors: ['Sirene']})).toBe('Test refused - only while disarmed and no alarm is running: Sirene');
+        // the rules for the addon that sends messages: one datapoint of the area's device each
+        const rules = m.notifyRules(t);
+        expect(rules.map((r) => r.id)).toEqual(['alarm', 'alarm-plain', 'panic', 'full', 'perimeter', 'disarmed', 'not-ready']);
+        expect(rules[0]).toMatchObject({datapoint: 'ALARM_SENSOR', priority: 'high', resolved: true});
+        expect(rules.find((r) => r.id === 'full')).toMatchObject({datapoint: 'STATE', condition: 'is equal to 3', resolved: false});
+        expect(m.areaDevice('haus')).toBe('area-haus:1');
         // the switches of a sensor and of an output, as the lists name them
         expect(m.sensorOptions({datapoint: 'a/b:1/C', name: '', kind: 'door', levels: [], entry_delay: true, always: true, may_be_open: true, silent: true, active: []}, t)).toEqual(['entry delay', 'always active', 'may be open', 'silent']);
         expect(m.sensorOptions({datapoint: 'a/b:1/C', name: '', kind: 'door', levels: [], entry_delay: false, always: false, may_be_open: false, silent: false, active: []}, t)).toEqual([]);

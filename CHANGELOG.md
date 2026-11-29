@@ -47,3 +47,7 @@
   over sensors that are not in order, and disarm, silence and acknowledge only where the area's
   switch allows it; a refusal says why and is in the alarm log. The guide's chapter "Programs and
   other software" has the datapoints, a key fob, a keypad, a schedule, and coming from a CCU.
+- Notifications with the addon Notify: the Areas page says whether it is installed and lists the
+  datapoint rules that make messages of an area's alarm and state (the alarm with the sensor that
+  raised it, closed when it is acknowledged; armed and disarmed; a window left open). The alarm
+  system itself sends nothing.

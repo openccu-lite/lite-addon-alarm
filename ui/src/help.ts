@@ -25,6 +25,7 @@ export const TOPICS = [
     'log',
     'interface',
     'programs',
+    'notifications',
     'from-ccu',
 ] as const;
 export type Topic = (typeof TOPICS)[number];

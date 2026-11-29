@@ -147,6 +147,8 @@ export interface Overview {
     areas: Area[];
     bad_files: {path: string; error: string}[];
     log: LogEntry[];
+    /** The addon that sends messages (lite-addon-notify) is installed on this system. */
+    notify?: boolean;
 }
 
 export interface Proposal {
@@ -786,6 +788,41 @@ const CATEGORIES: Record<string, LogCategory> = {
     output_test: 'settings',
     resumed: 'settings',
 };
+
+/**
+ * A rule for the addon that sends messages: a condition on one datapoint of an area's device
+ * (the interface "Alarm"), with what the message is about, how urgent it is, and whether the
+ * rule also says when it is over.
+ */
+export interface NotifyRule {
+    id: string;
+    /** What the rule is for: "An alarm, with the sensor that raised it". */
+    what: string;
+    datapoint: string;
+    /** The condition in words, as the rule's form says it. */
+    condition: string;
+    priority: 'high' | 'normal';
+    /** Also say when it is over - an alarm's message closes when the alarm is acknowledged. */
+    resolved: boolean;
+}
+
+/** The rules the page proposes, most wanted first. Each is one datapoint rule in Notify. */
+export function notifyRules(t: T): NotifyRule[] {
+    return [
+        {id: 'alarm', what: t('An alarm, with the sensor that raised it'), datapoint: 'ALARM_SENSOR', condition: t('is not equal to (nothing: leave the value empty)'), priority: 'high', resolved: true},
+        {id: 'alarm-plain', what: t('An alarm, without the sensor'), datapoint: 'ALARM', condition: t('is true'), priority: 'high', resolved: true},
+        {id: 'panic', what: t('A panic alarm only'), datapoint: 'ALARM_KIND', condition: t('is equal to {value}', {value: 3}), priority: 'high', resolved: true},
+        {id: 'full', what: t('Armed: full protection'), datapoint: 'STATE', condition: t('is equal to {value}', {value: 3}), priority: 'normal', resolved: false},
+        {id: 'perimeter', what: t('Armed: perimeter'), datapoint: 'STATE', condition: t('is equal to {value}', {value: 2}), priority: 'normal', resolved: false},
+        {id: 'disarmed', what: t('Disarmed'), datapoint: 'STATE', condition: t('is equal to {value}', {value: 0}), priority: 'normal', resolved: false},
+        {id: 'not-ready', what: t('Not ready for longer than a time you choose (a window left open)'), datapoint: 'READY', condition: t('is false'), priority: 'normal', resolved: true},
+    ];
+}
+
+/** An area's device on the interface "Alarm", as a rule's form asks for it. */
+export function areaDevice(key: string): string {
+    return `area-${key}:1`;
+}
 
 /** What an entry is about: alarms, arming, trouble, or settings. */
 export function logCategory(event: string): LogCategory {

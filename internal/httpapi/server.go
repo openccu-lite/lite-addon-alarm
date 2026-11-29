@@ -83,6 +83,10 @@ type Options struct {
 	Lister Lister
 	// Now is the time (time.Now when nil).
 	Now func() time.Time
+	// Notify says whether the addon that sends messages (lite-addon-notify) is installed on
+	// this system (nil: it is not); the page then says how the areas' datapoints become
+	// messages there.
+	Notify func() bool
 }
 
 // Routes lists every "METHOD /path" the API serves.
@@ -335,9 +339,11 @@ type Overview struct {
 	Now     time.Time `json:"now"`
 	Version string    `json:"version"`
 	// Rights says what this session may do: read, operate or admin.
-	Rights   string     `json:"rights"`
-	User     string     `json:"user"`
-	MaxAreas int        `json:"max_areas"`
+	Rights   string `json:"rights"`
+	User     string `json:"user"`
+	MaxAreas int    `json:"max_areas"`
+	// Notify: the addon that sends messages is installed.
+	Notify   bool       `json:"notify"`
 	Areas    []AreaView `json:"areas"`
 	BadFiles []BadFile  `json:"bad_files"`
 	// Log holds the newest entries of all areas, the newest first.
@@ -360,6 +366,9 @@ func (s *server) overview(w http.ResponseWriter, r *http.Request) {
 	}
 	out := Overview{Rev: rev, Now: s.o.Now().UTC(), Version: s.o.Version, Rights: rightsOf(r), User: userOf(r),
 		MaxAreas: model.MaxAreas, Areas: []AreaView{}, BadFiles: append([]BadFile{}, s.o.Bad...)}
+	if s.o.Notify != nil {
+		out.Notify = s.o.Notify()
+	}
 	names := s.names.get(r.Context(), s.o.Lister, s.o.Now())
 	for _, v := range s.o.Engine.Views() {
 		if cfg := s.config(v.Key); cfg != nil {
