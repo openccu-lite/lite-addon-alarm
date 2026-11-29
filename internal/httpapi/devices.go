@@ -15,8 +15,8 @@ import (
 	"github.com/openccu-lite/lite-addon-alarm/internal/rpciface"
 )
 
-// The picker: the system's devices with the channels that can be a sensor or an output, what
-// each could be, and the names the system has for them.
+// The picker: the system's devices with the channels that can be a sensor, an output or a
+// control device, what each could be, and the names the system has for them.
 
 // ProposalJSON is a sensor a channel can be.
 type ProposalJSON struct {
@@ -39,6 +39,14 @@ type OutputChoice struct {
 	Level bool `json:"level,omitempty"`
 }
 
+// ControlChoice is a control device a channel can be: the datapoint that reports the press,
+// and for a keypad's code its number and what the press does (lock arms, unlock disarms).
+type ControlChoice struct {
+	Datapoint string `json:"datapoint"`
+	Action    string `json:"action,omitempty"`
+	Code      int    `json:"code,omitempty"`
+}
+
 // ChannelJSON is one channel of a device.
 type ChannelJSON struct {
 	// Address is the channel's, "ADDRESS:CH".
@@ -49,9 +57,12 @@ type ChannelJSON struct {
 	Rooms   []string       `json:"rooms,omitempty"`
 	Sensors []ProposalJSON `json:"sensors,omitempty"`
 	Output  *OutputChoice  `json:"output,omitempty"`
+	// Controls are the control devices the channel can be: a key, a keypad's code.
+	Controls []ControlChoice `json:"controls,omitempty"`
 }
 
-// DeviceJSON is one device with the channels that can be a sensor or an output.
+// DeviceJSON is one device with the channels that can be a sensor, an output or a control
+// device.
 type DeviceJSON struct {
 	Interface string        `json:"interface"`
 	Address   string        `json:"address"`
@@ -125,6 +136,10 @@ func (s *server) devices(w http.ResponseWriter, r *http.Request) {
 	for _, t := range device.SensorChannelTypes() {
 		types[t] = true
 	}
+	controlTypes := map[string]bool{}
+	for _, t := range device.ControlChannelTypes() {
+		controlTypes[t] = true
+	}
 	out := []DeviceJSON{}
 	down := []string{}
 	for _, i := range ifs {
@@ -173,8 +188,13 @@ func (s *server) devices(w http.ResponseWriter, r *http.Request) {
 					c.Sensors = append(c.Sensors, j)
 				}
 			}
+			if controlTypes[d.Type] {
+				for _, p := range device.ProposeControl(d.Type, ch, channelIndex(d.Address)) {
+					c.Controls = append(c.Controls, ControlChoice{Datapoint: p.Datapoint, Action: string(p.Action), Code: p.Code})
+				}
+			}
 			c.Output = outputChoice(ch)
-			if len(c.Sensors) > 0 || c.Output != nil {
+			if len(c.Sensors) > 0 || c.Output != nil || len(c.Controls) > 0 {
 				dev.Channels = append(dev.Channels, c)
 			}
 		}

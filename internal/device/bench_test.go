@@ -32,6 +32,8 @@ var houseDevices = [][2]string{
 	{"HmIP-BDT", "000B0000000002"},    // Licht Flur (a dimmer)
 	{"HM-LC-Sw1-Pl", "OEQ0000003"},    // Außensirene (a classic switch)
 	{"HmIP-ASIR/1", "000B0000000004"}, // Blitzleuchte (a siren with the older firmware)
+	{"HmIP-KRCA", "000E0000000001"},   // the key fob: a key for each action
+	{"HmIP-WKP", "000F0000000001"},    // the keypad: its first code's lock and unlock
 }
 
 // bench is a device layer between an engine and a fake system.

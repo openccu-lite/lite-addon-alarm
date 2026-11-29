@@ -40,11 +40,11 @@ type setting struct {
 
 var settings = []setting{
 	{"default", func(*model.Area) {}},
-	{"rpc-may-disarm", func(a *model.Area) { a.RPCMayDisarm = true }},
+	{"rpc-may-arm", func(a *model.Area) { a.RPCMayArm = true }},
 	{"silent", func(a *model.Area) { a.Silent = true }},
 	{"unreachable-is-alarm", func(a *model.Area) { a.UnreachableIsAlarm = true }},
 	{"one-alarm", func(a *model.Area) { a.AlarmsPerArming = 1 }},
-	{"programs-may-bypass", func(a *model.Area) { a.ProgramsMayBypass = true }},
+	{"controls-may-bypass", func(a *model.Area) { a.ControlsMayBypass = true }},
 	{"no-delays", func(a *model.Area) { a.ExitDelay.Full, a.EntryDelay = 0, 0 }},
 	{"short-light", func(a *model.Area) { a.LightDuration = a.AlarmDuration }},
 }
@@ -103,7 +103,7 @@ func deadline(v engine.View) (time.Time, bool) {
 	return t, !t.IsZero()
 }
 
-func sources() []engine.Source { return []engine.Source{harness.User, harness.Program, harness.RPC} }
+func sources() []engine.Source { return []engine.Source{harness.User, harness.Device, harness.RPC} }
 
 func acts() []act {
 	var out []act
@@ -127,6 +127,25 @@ func acts() []act {
 		add(fmt.Sprintf("acknowledge by %s", src.Kind), func(w *harness.World) error { return w.Engine.Acknowledge(haus, src) })
 		add(fmt.Sprintf("panic by %s", src.Kind), func(w *harness.World) error { return w.Engine.Panic(haus, src) })
 		add(fmt.Sprintf("test the siren by %s", src.Kind), func(w *harness.World) error { return w.Engine.Test(haus, harness.Siren, src) })
+	}
+	// the control devices: what a press of each key does, by the area's file. The acts are named
+	// like the commands - "disarm by the key" - so every rule about a command holds them too.
+	for _, k := range []struct{ name, dp string }{
+		{"arm full by the key", harness.KeyFull}, {"arm perimeter by the key", harness.KeyPerimeter},
+		{"disarm by the key", harness.KeyDisarm}, {"panic by the key", harness.KeyPanic},
+		{"arm full by the keypad", harness.PadLock}, {"disarm by the keypad", harness.PadUnlock},
+	} {
+		k := k
+		add(k.name, func(w *harness.World) error { w.Press(k.dp); return nil })
+	}
+	add("arm full with the window open by the key", func(w *harness.World) error {
+		w.Sensor(harness.Window, true)
+		w.Press(harness.KeyFull)
+		return nil
+	})
+	for _, c := range []engine.Condition{engine.CondTamper, engine.CondUnreachable, engine.CondLowBattery} {
+		c := c
+		add(fmt.Sprintf("keypad device: %s", c), func(w *harness.World) error { w.Supervision(harness.PadDevice, c, true); return nil })
 	}
 	for _, s := range []struct {
 		name, dp string
@@ -260,8 +279,21 @@ func (c *cell) line() string {
 
 func isArmed(m engine.Mode) bool { return m == engine.ModeArmed || m == engine.ModeEntryDelay }
 
+// took says the cell's act is this command and was not refused. A press of a control device
+// answers nothing: it took the command unless the log says it was refused.
 func took(c *cell, k engine.EventKind) bool {
-	return strings.HasPrefix(c.act, k.String()+" by") && c.err == nil
+	return strings.HasPrefix(c.act, k.String()+" by") && c.err == nil && !(byControl(c.act) && loggedAny(c.log, engine.LogRefused))
+}
+
+// byControl says an act is a press of a control device.
+func byControl(act string) bool {
+	return strings.HasSuffix(act, "by the key") || strings.HasSuffix(act, "by the keypad")
+}
+
+// plainRPC says an act is one command of a lite-rpc client and nothing before it (not the
+// ones that open the window first).
+func plainRPC(act string) bool {
+	return strings.HasSuffix(act, "by rpc") && !strings.Contains(act, "window open")
 }
 
 func stops(cmds []engine.Command) map[string]bool {
@@ -320,10 +352,11 @@ func check(c *cell) []string {
 		fail("an acknowledgement left the alarm memory")
 	}
 
-	// 3. a client of the lite-rpc interface takes no alarm away without the switch
-	if strings.HasSuffix(c.act, "by rpc") && !c.area.RPCMayDisarm {
-		for _, k := range []engine.EventKind{engine.EvDisarm, engine.EvSilence, engine.EvAcknowledge} {
-			if !strings.HasPrefix(c.act, k.String()+" by") {
+	// 3. a client of the lite-rpc interface changes nothing without the switch: it neither arms
+	// nor takes an alarm away
+	if plainRPC(c.act) && !c.area.RPCMayArm {
+		for _, k := range []engine.EventKind{engine.EvArm, engine.EvDisarm, engine.EvSilence, engine.EvAcknowledge} {
+			if !strings.HasPrefix(c.act, k.String()+" ") {
 				continue
 			}
 			if c.err != engine.ErrNotAllowed {
@@ -341,10 +374,37 @@ func check(c *cell) []string {
 		}
 	}
 
+	// 3a. a control device always works: its disarm disarms in every state and every setting,
+	// its panic is an alarm, and its arming is accepted whenever the area is disarmed and
+	// nothing is in the way (or the area lets control devices arm anyway)
+	if byControl(c.act) {
+		refused := loggedAny(c.log, engine.LogRefused)
+		switch {
+		case strings.HasPrefix(c.act, "disarm by"):
+			if refused || v.Mode != engine.ModeDisarmed {
+				fail("a control device's disarm left the area %s", v.Mode)
+			}
+		case strings.HasPrefix(c.act, "arm ") && c.before.Mode == engine.ModeDisarmed:
+			level := model.LevelFull
+			if strings.HasPrefix(c.act, "arm perimeter") {
+				level = model.LevelPerimeter
+			}
+			open := strings.Contains(c.act, "window open") || len(c.before.Blockers[level]) > 0
+			if accepted := v.Mode != engine.ModeDisarmed && v.Level == level; accepted != (!open || c.area.ControlsMayBypass) || accepted == refused {
+				fail("a control device's arming: accepted=%v refused=%v with open=%v", accepted, refused, open)
+			}
+		}
+		for _, e := range c.log {
+			if e.Source != "" && !strings.HasPrefix(e.Source, "device:") {
+				fail("a control device's command is logged as %q", e.Source)
+			}
+		}
+	}
+
 	// 4. an area never arms with a sensor that is open and not named: whatever is not in order
 	// when the arming is accepted is bypassed, and whatever is not in order while armed and is
 	// neither bypassed nor waiting has been counted
-	if strings.HasPrefix(c.act, "arm ") && c.err == nil && c.before.Mode == engine.ModeDisarmed {
+	if strings.HasPrefix(c.act, "arm ") && c.err == nil && c.before.Mode == engine.ModeDisarmed && v.Mode != engine.ModeDisarmed {
 		level := v.Level
 		for _, b := range c.before.Blockers[level] {
 			if !has(v.Bypassed, b.Datapoint) {
@@ -554,7 +614,7 @@ func expectMode(c *cell) (mode engine.Mode, level model.Level, ok bool) {
 	src := c.act[strings.LastIndex(c.act, " ")+1:]
 	switch {
 	case strings.HasPrefix(c.act, "disarm by"):
-		if src == "rpc" && !a.RPCMayDisarm {
+		if src == "rpc" && !a.RPCMayArm {
 			return mode, level, true
 		}
 		return engine.ModeDisarmed, "", true
@@ -573,9 +633,14 @@ func expectMode(c *cell) (mode engine.Mode, level model.Level, ok bool) {
 			}
 			return mode, level, true
 		}
+		if src == "rpc" && !a.RPCMayArm {
+			return mode, level, true
+		}
 		if open {
-			may := src == "user" || (src == "program" && a.ProgramsMayBypass)
-			if !strings.Contains(c.act, "anyway") || !may {
+			// a press of a control device asks for "anyway" by itself; the area says whether it may
+			control := src == "key" || src == "keypad"
+			may := src == "user" || ((src == "device" || control) && a.ControlsMayBypass)
+			if !(strings.Contains(c.act, "anyway") || control) || !may {
 				return mode, level, true
 			}
 		}
@@ -613,7 +678,7 @@ func expectMode(c *cell) (mode engine.Mode, level model.Level, ok bool) {
 		}
 		return mode, level, true
 	case strings.HasSuffix(c.act, " active"), c.act == "door closes", strings.HasPrefix(c.act, "window device:"),
-		strings.HasPrefix(c.act, "siren"), c.act == "interface down":
+		strings.HasPrefix(c.act, "keypad device:"), strings.HasPrefix(c.act, "siren"), c.act == "interface down":
 		// smoke, the panic keys and the safe raise their alarm beside the mode
 		return mode, level, true
 	}
@@ -646,6 +711,9 @@ func expectAlarm(c *cell) (kind model.AlarmKind, added, ok bool) {
 		return model.AlarmIntrusion, armed && b.Level == model.LevelFull, true
 	case c.act == "tamper loop active", c.act == "window device: tamper":
 		return model.AlarmTamper, armed, true
+	case strings.HasPrefix(c.act, "keypad device:"):
+		// a control device's conditions are logged and shown, and never an alarm
+		return "", false, true
 	case c.act == "window device: unreachable":
 		return model.AlarmTamper, armed && c.area.UnreachableIsAlarm, true
 	case c.act == "door (entry delay) active":

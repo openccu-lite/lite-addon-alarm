@@ -18,6 +18,9 @@ software read and switch through the system's API), with their tests. There is n
 - Two levels: **perimeter** (at home - doors and windows) and **full protection** (away - all
   sensors).
 - Sensors: door, window, motion, tamper, hazard (smoke, water), panic.
+- Control devices: keys of remote controls and wall buttons and the codes of a keypad arm and disarm
+  an area - always, without a program. Software that speaks to the system (programs, Node-RED, Home
+  Assistant, MQTT) only where a switch of the area allows it.
 - Outputs: siren, light, switch. Each is switched on with a time limit; a siren can always be
   silenced.
 - A restart or a power cut changes nothing about an area's state.
@@ -27,11 +30,11 @@ running, and radio can be jammed.
 
 ## Documents
 
-- [The guide](docs/en/guide.md): the dashboard, areas, sensors, outputs and the alarm log, as the
+- [The guide](docs/en/guide.md): the dashboard, areas, sensors, outputs, control devices and the alarm log, as the
   page's ?-icons open it
 - [The file format](docs/en/file-format.md)
 - [The state machine](docs/en/state-machine.md)
-- [The devices](docs/en/devices.md): which sensors and outputs, what is sent to them, time limits
+- [The devices](docs/en/devices.md): which sensors, control devices and outputs, what is sent to them, time limits
 
 ## Development
 
@@ -52,8 +55,8 @@ Go, static binaries without cgo for `aarch64`, `x86_64` and `armv7l`.
 The state machine's tests: every combination of state and event in every setting that changes
 something (`internal/engine/matrix_test.go`, with `testdata/matrix.golden` to read); the properties
 "no siren without a time limit", "silence always works", "a restart resumes correctly in every
-state", "never armed over an open sensor that is not named" and "lite-rpc does not disarm without the
-switch" on random walks; a power cut at every single operation of writing the state file; `kill -9`
+state", "never armed over an open sensor that is not named", "lite-rpc changes nothing without the
+switch" and "a control device always works" on random walks; a power cut at every single operation of writing the state file; `kill -9`
 on a writing process; fuzzing of every reader.
 
 The device integration's tests run against the devices' own descriptions and a simulated system

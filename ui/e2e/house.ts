@@ -14,6 +14,12 @@ export const SMOKE = 'HmIP-RF/000A0000000005:1/SMOKE_DETECTOR_ALARM_STATUS';
 export const GARAGE_DOOR = 'HmIP-RF/000A0000000008:1/STATE';
 export const SIREN = 'HmIP-RF/000B0000000001:3';
 export const LAMP = 'HmIP-RF/000B0000000002:3';
+// the control devices of the house: a remote with four keys, a keypad, a classic wall button
+export const REMOTE = 'HmIP-RF/000A0000000010';
+export const KEYPAD = 'HmIP-RF/000A0000000011';
+export const WALL_BUTTON = 'BidCos-RF/OEQ0000012';
+/** A key of a control device is pressed. */
+export const press = (datapoint: string) => report(datapoint, true);
 
 /** A device reports a value. */
 export async function report(datapoint: string, value: unknown, system = SYSTEM) {
@@ -53,7 +59,7 @@ export async function api(method: string, path: string, body?: unknown, base = B
 }
 
 export async function overview(base = BASE) {
-    return (await (await fetch(`${base}api/v1/overview`)).json()) as {areas: {key: string; status: string; alarm: unknown; config: Record<string, unknown>; sensors: {datapoint: string; active: boolean; known: boolean}[]}[]; log: {event: string; area: string}[]};
+    return (await (await fetch(`${base}api/v1/overview`)).json()) as {areas: {key: string; status: string; alarm: unknown; config: Record<string, unknown>; sensors: {datapoint: string; active: boolean; known: boolean}[]; controls: {datapoint: string; last_press?: string}[]}[]; log: {event: string; area: string}[]};
 }
 
 /** Puts the house right: everything closed and in order, every area disarmed and acknowledged, the areas' files as the seed has them. */
@@ -125,7 +131,7 @@ export const isPhone = (project: string) => project.startsWith('phone');
 export const SEED: Record<string, Record<string, unknown>> = {
     haus: {
         key: 'haus', name: 'Haus', exit_delay: {perimeter: 0, full: 4}, entry_delay: 4, alarm_duration: 20, light_duration: 60, alarms_per_arming: 3,
-        silent: false, unreachable_is_alarm: false, rpc_may_disarm: false, programs_may_bypass: false,
+        silent: false, unreachable_is_alarm: false, rpc_may_arm: false, controls_may_bypass: false,
         sensors: [
             {datapoint: DOOR, name: 'Haustür', kind: 'door', levels: ['perimeter', 'full'], entry_delay: true, always: false, may_be_open: false, silent: false, active: ['OPEN']},
             {datapoint: WINDOW, name: 'Fenster Küche', kind: 'window', levels: ['perimeter', 'full'], entry_delay: false, always: false, may_be_open: false, silent: false, active: ['OPEN']},
@@ -136,12 +142,14 @@ export const SEED: Record<string, Record<string, unknown>> = {
             {channel: SIREN, name: 'Sirene Flur', type: 'siren', on: ['intrusion', 'tamper', 'panic', 'hazard'], not_when_silent: false, confirm: true, values: {}},
             {channel: LAMP, name: 'Flurlicht', type: 'light', on: ['intrusion', 'panic'], not_when_silent: false, confirm: false, values: {}},
         ],
+        controls: [],
     },
     garage: {
         key: 'garage', name: 'Garage', exit_delay: {perimeter: 0, full: 0}, entry_delay: 0, alarm_duration: 20, light_duration: 60, alarms_per_arming: 3,
-        silent: false, unreachable_is_alarm: false, rpc_may_disarm: false, programs_may_bypass: false,
+        silent: false, unreachable_is_alarm: false, rpc_may_arm: false, controls_may_bypass: false,
         sensors: [{datapoint: GARAGE_DOOR, name: 'Garagentor', kind: 'door', levels: ['perimeter', 'full'], entry_delay: false, always: false, may_be_open: false, silent: false, active: ['OPEN']}],
         outputs: [],
+        controls: [],
     },
 };
 

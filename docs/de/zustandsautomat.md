@@ -36,12 +36,19 @@ Alarmanlage glaubt, dass etwas an ist, oder nicht.
 
 ## Wer was darf
 
-| Befehl | Person auf der Seite | Programm | lite-rpc-Client |
+| Befehl | Person auf der Seite | Bedienteil | lite-rpc-Client |
 | --- | --- | --- | --- |
-| Scharf schalten | ja | ja | ja |
-| Trotzdem scharf schalten (offene Melder ausblenden) | ja | nur mit `programs_may_bypass` | nie |
-| Unscharf schalten, stummschalten, bestätigen | ja | ja | nur mit `rpc_may_disarm` |
+| Scharf schalten, unscharf schalten | ja | ja | nur mit `rpc_may_arm` |
+| Trotzdem scharf schalten (offene Melder ausblenden) | ja | nur mit `controls_may_bypass` | nie |
+| Stummschalten, bestätigen | ja | (ein Bedienteil schaltet unscharf, das schaltet stumm) | nur mit `rpc_may_arm` |
 | Panik | ja | ja | ja |
+| Einen Signalgeber testen | ja | nein | nein |
+
+Ein Bedienteil ist eine Taste oder der Code eines Keypads, die in der Datei des Bereichs eingetragen
+sind: sein Tastendruck ist der Befehl, den sein Eintrag nennt, gegeben vom Gerät. Ein lite-rpc-Client
+ist jede Software, die mit dem System spricht – ein Programm, Node-RED, Home Assistant, eine Brücke;
+das System sagt nicht, welche, deshalb gilt ein Schalter für alle. Eine Panik wird von jeder Quelle
+angenommen: sie kann nur einen Alarm auslösen, nie Schutz wegnehmen.
 
 Ein abgelehnter Befehl steht im Alarmprotokoll, mit dem, der ihn gegeben hat.
 
@@ -62,7 +69,8 @@ Ein abgelehnter Befehl steht im Alarmprotokoll, mit dem, der ihn gegeben hat.
 | Eingangsverzögerung | die Verzögerung ist abgelaufen | scharf, **Einbruchalarm** | der Melder, der die Verzögerung gestartet hat, steht als erster im Speicher |
 | Eingangsverzögerung | ein Melder ohne Eingangsverzögerung, oder Sabotage | scharf, sofort **Alarm** | |
 | jeder | ein Melder, der immer aktiv ist, wird aktiv (Rauch, Wasser, Panik, ein Tresor) | unverändert, **Alarm** | Gefahren-, Panik- oder Einbruchalarm nach der Art des Melders |
-| jeder | der Panikbefehl | unverändert, **Panikalarm** | |
+| jeder | der Panikbefehl, oder der Tastendruck eines Bedienteils mit der Aktion Panik | unverändert, **Panikalarm** | |
+| jeder | der Tastendruck eines Bedienteils, das scharf oder unscharf schaltet | wie der Befehl | das Protokoll nennt das Bedienteil |
 | Alarm | die Alarmdauer ist abgelaufen | wie vor dem Alarm | der Ton endet; Lichter bleiben bis zum Unscharfschalten, höchstens für die Lichtdauer |
 | Alarm | stummschalten | Alarm, bis die Alarmdauer abgelaufen ist | jeder Signalgeber gestoppt |
 | jeder | unscharf schalten | Unscharf | jeder Signalgeber gestoppt; der Speicher bleibt |

@@ -94,7 +94,7 @@ func TestArmFullWithExitDelay(t *testing.T) {
 
 func TestArmPerimeterAtOnce(t *testing.T) {
 	w := house(t)
-	must(t, w.Engine.Arm(haus, model.LevelPerimeter, false, harness.Program))
+	must(t, w.Engine.Arm(haus, model.LevelPerimeter, false, harness.Device))
 	want(t, w, "ARMED_PERIMETER")
 	if got := taken(w); got != harness.Siren+" confirm armed_perimeter for 3s" {
 		t.Fatalf("commands: %s", got)
@@ -128,12 +128,10 @@ func TestArmRefusedNamesTheSensors(t *testing.T) {
 		t.Fatalf("the text: %s", msg)
 	}
 	want(t, w, "DISARMED")
-	// a program and a client of the interface may not arm anyway (the area does not say so)
-	for _, src := range []engine.Source{harness.Program, harness.RPC} {
-		err := w.Engine.Arm(haus, model.LevelFull, true, src)
-		if !errors.As(err, &nr) || !nr.BypassRefused || !strings.Contains(err.Error(), "may not arm anyway") {
-			t.Fatalf("%s arming anyway: %v", src, err)
-		}
+	// a control device may not arm anyway (the area does not say so)
+	err = w.Engine.Arm(haus, model.LevelFull, true, harness.Device)
+	if !errors.As(err, &nr) || !nr.BypassRefused || !strings.Contains(err.Error(), "may not arm anyway") {
+		t.Fatalf("a control device arming anyway: %v", err)
 	}
 	want(t, w, "DISARMED")
 	// a person may: exactly these two are bypassed until the disarm, and the log says so
@@ -160,14 +158,21 @@ func TestArmRefusedNamesTheSensors(t *testing.T) {
 	}
 }
 
-func TestProgramsMayBypassWhereTheAreaSaysSo(t *testing.T) {
-	w := house(t, func(a *model.Area) { a.ProgramsMayBypass = true })
+func TestControlsMayBypassWhereTheAreaSaysSo(t *testing.T) {
+	w := house(t, func(a *model.Area) { a.ControlsMayBypass, a.RPCMayArm = true, true })
 	w.Sensor(harness.Window, true)
-	must(t, w.Engine.Arm(haus, model.LevelPerimeter, true, harness.Program))
+	must(t, w.Engine.Arm(haus, model.LevelPerimeter, true, harness.Device))
 	want(t, w, "ARMED_PERIMETER")
 	if err := w.Engine.Arm(haus, model.LevelPerimeter, true, harness.RPC); err != nil {
 		t.Fatalf("arming again at the same level: %v", err)
 	}
+	// a client of the interface never arms anyway, whatever the switches say
+	must(t, w.Engine.Disarm(haus, harness.RPC))
+	var nr *engine.NotReadyError
+	if err := w.Engine.Arm(haus, model.LevelPerimeter, true, harness.RPC); !errors.As(err, &nr) || !nr.BypassRefused {
+		t.Fatalf("the interface arming anyway: %v", err)
+	}
+	want(t, w, "DISARMED")
 }
 
 func TestEntryDelayThenDisarm(t *testing.T) {
@@ -180,7 +185,7 @@ func TestEntryDelayThenDisarm(t *testing.T) {
 		t.Fatalf("commands: %s", got)
 	}
 	w.Advance(29 * time.Second)
-	must(t, w.Engine.Disarm(haus, harness.Program))
+	must(t, w.Engine.Disarm(haus, harness.Device))
 	want(t, w, "DISARMED")
 	if v := w.View(haus); v.Alarm != nil {
 		t.Fatalf("an alarm after a disarm in time: %+v", v.Alarm)
@@ -293,7 +298,7 @@ func TestSilenceStopsEverythingAndNothingStartsAgain(t *testing.T) {
 	if !w.Out.Acoustic(harness.Siren) || !w.Out.Acoustic(harness.Relay) || w.Out.Acoustic(harness.Strobe) {
 		t.Fatalf("smoke after a silenced burglar alarm: %+v", w.Out.Signals())
 	}
-	must(t, w.Engine.Silence(haus, harness.Program))
+	must(t, w.Engine.Silence(haus, harness.Device))
 	if on := w.Out.Signals(); len(on) != 0 {
 		t.Fatalf("still on: %+v", on)
 	}
@@ -394,7 +399,7 @@ func TestHazardAndPanicAlwaysAndTheStateStays(t *testing.T) {
 	}
 	must(t, w.Engine.Disarm(haus, harness.User))
 	must(t, w.Engine.Acknowledge(haus, harness.User))
-	for _, src := range []engine.Source{harness.User, harness.Program, harness.RPC} {
+	for _, src := range []engine.Source{harness.User, harness.Device, harness.RPC} {
 		must(t, w.Engine.Panic(haus, src))
 	}
 	if v := w.View(haus); v.Alarm.First.Sensor != "panic (user:admin)" || len(v.Alarm.More) != 2 {
@@ -634,10 +639,28 @@ func TestOutputFailureIsAWarning(t *testing.T) {
 	}
 }
 
-// The lite-rpc interface may arm, and take an alarm away only where the area's switch says so.
-func TestRPCDisarmsOnlyWithTheSwitch(t *testing.T) {
+// The lite-rpc interface arms, disarms, silences and acknowledges only where the area's switch
+// says so; a panic it may always raise.
+func TestRPCOperatesOnlyWithTheSwitch(t *testing.T) {
 	w := house(t)
-	must(t, w.Engine.Arm(haus, model.LevelPerimeter, false, harness.RPC))
+	for _, l := range model.Levels {
+		if err := w.Engine.Arm(haus, l, false, harness.RPC); err != engine.ErrNotAllowed {
+			t.Fatalf("arm %s from the interface: %v", l, err)
+		}
+	}
+	want(t, w, "DISARMED")
+	if got := events(w); !strings.HasSuffix(got, "refused refused") {
+		t.Fatalf("log: %s", got)
+	}
+	log := w.Log(haus)
+	if e := log[len(log)-1]; e.Source != "rpc:hm2mqtt" || e.Detail != "arm full: not allowed for this source" {
+		t.Fatalf("the refusal in the log: %+v", e)
+	}
+	must(t, w.Engine.Arm(haus, model.LevelPerimeter, false, harness.User))
+	// armed at this very level: still no word for a client that may not
+	if err := w.Engine.Arm(haus, model.LevelPerimeter, false, harness.RPC); err != engine.ErrNotAllowed {
+		t.Fatalf("arm again from the interface: %v", err)
+	}
 	w.Sensor(harness.Window, true)
 	want(t, w, "TRIGGERED")
 	before := w.Store.State(haus)[0]
@@ -662,7 +685,7 @@ func TestRPCDisarmsOnlyWithTheSwitch(t *testing.T) {
 	if st.Mode != old.Mode || st.Episode == nil || st.Seq != old.Seq+6 {
 		t.Fatalf("the state after the refusals: %+v", st)
 	}
-	log := w.Log(haus)
+	log = w.Log(haus)
 	if e := log[len(log)-1]; e.Event != engine.LogRefused {
 		t.Fatalf("the refusal in the log: %+v", e)
 	}
@@ -672,9 +695,15 @@ func TestRPCDisarmsOnlyWithTheSwitch(t *testing.T) {
 	if err := w.Engine.Panic(haus, engine.Source{}); err != engine.ErrNotAllowed {
 		t.Fatalf("panic without a source: %v", err)
 	}
+	// a panic is taken from the interface without the switch: it can only raise an alarm
+	must(t, w.Engine.Panic(haus, harness.RPC))
+	if v := w.View(haus); len(v.Alarm.More) != 1 || v.Alarm.More[0].Kind != model.AlarmPanic {
+		t.Fatalf("the panic from the interface: %+v", v.Alarm)
+	}
 
-	w = house(t, func(a *model.Area) { a.RPCMayDisarm = true })
+	w = house(t, func(a *model.Area) { a.RPCMayArm = true })
 	must(t, w.Engine.Arm(haus, model.LevelPerimeter, false, harness.RPC))
+	want(t, w, "ARMED_PERIMETER")
 	w.Sensor(harness.Window, true)
 	must(t, w.Engine.Silence(haus, harness.RPC))
 	must(t, w.Engine.Disarm(haus, harness.RPC))
@@ -767,7 +796,7 @@ func TestMotionDoesNotBlockArming(t *testing.T) {
 	if b := w.View(haus).Blockers[model.LevelFull]; len(b) != 0 {
 		t.Fatalf("motion blocks: %+v", b)
 	}
-	must(t, w.Engine.Arm(haus, model.LevelFull, false, harness.RPC))
+	must(t, w.Engine.Arm(haus, model.LevelFull, false, harness.Device))
 	want(t, w, "ARMING")
 	// gone before the exit delay ends: watched from the start
 	w.Sensor(harness.Motion, false)

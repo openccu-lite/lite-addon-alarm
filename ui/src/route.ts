@@ -10,10 +10,10 @@ export interface Route {
 }
 
 /** The tabs, in the bar's order. The first is the start page. */
-export const TABS = ['dashboard', 'areas', 'sensors', 'outputs', 'log'] as const;
+export const TABS = ['dashboard', 'areas', 'sensors', 'outputs', 'controls', 'log'] as const;
 
 /** The tabs that can name an area after them. */
-const WITH_ITEM = ['sensors', 'outputs', 'log'];
+const WITH_ITEM = ['sensors', 'outputs', 'controls', 'log'];
 
 export const START: Route = {tab: 'dashboard', item: ''};
 

@@ -28,6 +28,7 @@
         sensorKindLabel,
         sensorOptions,
         sensorState,
+        sensorTakenByControl,
         type Area,
         type AreaConfig,
         type Candidate,
@@ -139,7 +140,8 @@
         if (!removeError) removing = null;
     }
 
-    const taken = (c: Candidate) => (overview.areas.some((a) => a.key === shown?.key && a.config.sensors.some((s) => channelOf(s.datapoint) === c.channel)) ? t('is a sensor of this area') : '');
+    // (a key is a sensor or a control device, never both: one press would do two things)
+    const taken = (c: Candidate) => (overview.areas.some((a) => a.key === shown?.key && a.config.sensors.some((s) => channelOf(s.datapoint) === c.channel)) ? t('is a sensor of this area') : sensorTakenByControl(overview.areas, c.channel, t));
     const configOf = (datapoint: string) => shown?.config.sensors.find((s) => s.datapoint === datapoint);
 
     // The list is homematic-manager's table (the kit's DataTable): each column has its width, so

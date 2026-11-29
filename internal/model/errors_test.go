@@ -10,6 +10,7 @@ import (
 func TestRefusals(t *testing.T) {
 	sensor := "sensors:\n  - datapoint: A/b:1/C\n    kind: door\n    levels:\n      - full\n"
 	output := "outputs:\n  - channel: A/b:1\n    type: siren\n    on:\n      - hazard\n"
+	control := "controls:\n  - datapoint: A/k:1/PRESS_SHORT\n    action: disarm\n"
 	many := func(head, item string, n int) string {
 		var b strings.Builder
 		b.WriteString(head)
@@ -36,7 +37,12 @@ func TestRefusals(t *testing.T) {
 		{"name: 5\n", "f:1: name must be text: put 5 in quotes"},
 		{"name:\n  - a\n", "f:2: name must be a single value"},
 		{"name: a\nsilent: ja\n", "f:2: silent must be true or false"},
+		{"name: a\nrpc_may_arm: 1\n", "f:2: rpc_may_arm must be true or false"},
+		{"name: a\ncontrols_may_bypass: 1\n", "f:2: controls_may_bypass must be true or false"},
 		{"name: a\nrpc_may_disarm: 1\n", "f:2: rpc_may_disarm must be true or false"},
+		{"name: a\nprograms_may_bypass: perhaps\n", "f:2: programs_may_bypass must be true or false"},
+		{"name: a\nrpc_may_arm: true\nrpc_may_disarm: true\n", "f:3: rpc_may_disarm is the former name of rpc_may_arm: the file says both"},
+		{"name: a\nprograms_may_bypass: false\ncontrols_may_bypass: false\n", "f:2: programs_may_bypass is the former name of controls_may_bypass: the file says both"},
 		{"name: a\nentry_delay: 30\n", `f:2: entry_delay: "30" is not a duration`},
 		{"name: a\nentry_delay:\n  - 1\n", "f:3: entry_delay must be a single value"},
 		{"name: a\nexit_delay: 30s\n", "f:2: exit_delay must be a mapping"},
@@ -83,6 +89,16 @@ func TestRefusals(t *testing.T) {
 		{many("name: a\n"+output+"    values:\n", "      K%d: 1\n", MaxValues+1), "f:8: at most 16 values"},
 		{"name: a\n" + output + "    colour: red\n", `f:7: unknown key "colour" in an output`},
 		{many("name: a\noutputs:\n", "  - channel: A/b:%d\n    type: light\n    on:\n      - hazard\n", MaxOutputs+1), "f:3: an area has at most 32 outputs"},
+		{"name: a\ncontrols: x\n", "f:2: controls must be a list"},
+		{"name: a\ncontrols:\n  - x\n", "f:3: a control device must be a mapping"},
+		{"name: a\ncontrols:\n  - action: disarm\n", "f:3: a control device needs its datapoint"},
+		{"name: a\ncontrols:\n  - datapoint: 5\n", "f:3: datapoint must be text"},
+		{"name: a\ncontrols:\n  - datapoint: nope\n    action: disarm\n", `f:3: datapoint: "nope" is not a datapoint`},
+		{"name: a\ncontrols:\n  - datapoint: A/k:1/PRESS_SHORT\n", "f:3: a control device needs its action (arm_full, arm_perimeter, disarm or panic)"},
+		{"name: a\ncontrols:\n  - datapoint: A/k:1/PRESS_SHORT\n    action: arm\n", `f:4: action: "arm" is not one of arm_full, arm_perimeter, disarm, panic`},
+		{"name: a\ncontrols:\n  - datapoint: A/k:1/PRESS_SHORT\n    name: 7\n    action: disarm\n", "f:4: name must be text"},
+		{"name: a\n" + control + "    level: full\n", `f:5: unknown key "level" in a control device`},
+		{many("name: a\ncontrols:\n", "  - datapoint: A/k:%d/PRESS_SHORT\n    action: panic\n", MaxControls+1), "f:3: an area has at most 64 control devices"},
 
 		// what Check holds an area to
 		{"silent: true\n", "f: the area: a name is needed"},
@@ -116,6 +132,11 @@ func TestRefusals(t *testing.T) {
 		{"name: a\noutputs:\n  - channel: A/b:1\n    type: switch\n    not_when_silent: true\n    on:\n      - hazard\n", "f: output A/b:1: a switch counts as acoustic"},
 		{"name: a\n" + output + "    values:\n      \"a b\": 1\n", `f: output A/b:1: "a b" is not a parameter's name`},
 		{"name: a\n" + output + "    values:\n      A: \"\"\n", "f: output A/b:1: the value of A: a name is needed"},
+		{"name: a\n" + control + "  - datapoint: A/k:1/PRESS_SHORT\n    action: panic\n", "f: control device A/k:1/PRESS_SHORT is there twice"},
+		{"name: a\n" + control + "    name: \"x \"\n", "f: control device A/k:1/PRESS_SHORT: the name must be"},
+		// a key is a control device or a sensor: not both, whichever of its presses each names
+		{"name: a\nsensors:\n  - datapoint: A/k:1/PRESS_LONG\n    kind: panic\n" + control, "f: control device A/k:1/PRESS_SHORT: the channel A/k:1 is a sensor of this area; a key is a control device or a sensor, not both"},
+		{"name: a\nsensors:\n  - datapoint: A/k:1/PRESS_SHORT\n    kind: panic\n" + control, "f: control device A/k:1/PRESS_SHORT: the channel A/k:1 is a sensor of this area"},
 	} {
 		_, err := DecodeArea("f", "k", []byte(c.src))
 		if err == nil || !strings.HasPrefix(err.Error(), c.want) {
@@ -158,6 +179,9 @@ func TestCheckOfAnAreaBuiltByHand(t *testing.T) {
 		"at most 16 values":                 func(a *Area) { a.Outputs[0].Values = bigValues() },
 		"at most 250 sensors":               func(a *Area) { a.Sensors = make([]Sensor, MaxSensors+1) },
 		"at most 32 outputs":                func(a *Area) { a.Outputs = make([]Output, MaxOutputs+1) },
+		"at most 64 control devices":        func(a *Area) { a.Controls = make([]Control, MaxControls+1) },
+		"control device 1: ":                func(a *Area) { a.Controls = []Control{{Action: ActionDisarm}} },
+		`action "open"`:                     func(a *Area) { a.Controls = []Control{{Datapoint: Ref{"A", "k:1", "PRESS_SHORT"}, Action: "open"}} },
 		"alarms_per_arming must be":         func(a *Area) { a.AlarmsPerArming = 11 },
 		"entry_delay must be":               func(a *Area) { a.EntryDelay = 1500 },
 		"the name holds a character":        func(a *Area) { a.Name = "a\u2028b" },

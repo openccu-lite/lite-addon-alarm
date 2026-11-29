@@ -14,9 +14,9 @@ var Start = time.Date(2026, 11, 28, 12, 0, 0, 0, time.UTC)
 
 // The sources of the tests.
 var (
-	User    = engine.Source{Kind: engine.SourceUser, Name: "admin"}
-	Program = engine.Source{Kind: engine.SourceProgram, Name: "Schlüsselbund"}
-	RPC     = engine.Source{Kind: engine.SourceRPC, Name: "hm2mqtt"}
+	User   = engine.Source{Kind: engine.SourceUser, Name: "admin"}
+	Device = engine.Source{Kind: engine.SourceDevice, Name: "Schlüsselbund"}
+	RPC    = engine.Source{Kind: engine.SourceRPC, Name: "hm2mqtt"}
 )
 
 // World is an engine with everything around it faked.
@@ -87,6 +87,10 @@ func (w *World) Sensor(datapoint string, value any) {
 	w.Engine.Sensor(datapoint, value)
 }
 
+// Press gives a press of a control device. A press is an event, not a value: it is not given
+// again by Replay.
+func (w *World) Press(datapoint string) { w.Engine.Control(datapoint) }
+
 // Supervision gives a device's report and remembers it for Replay.
 func (w *World) Supervision(device string, c engine.Condition, on bool) {
 	k := condKey{device, c}
@@ -136,8 +140,18 @@ const (
 	Relay      = "BidCos-RF/OEQ0000003:1"
 	Strobe     = "HmIP-RF/000B0000000004:3"
 
+	// the control devices: the four keys of a key fob, and the first code of a keypad
+	KeyFull      = "HmIP-RF/000E0000000001:1/PRESS_SHORT"
+	KeyPerimeter = "HmIP-RF/000E0000000001:2/PRESS_SHORT"
+	KeyDisarm    = "HmIP-RF/000E0000000001:3/PRESS_SHORT"
+	KeyPanic     = "HmIP-RF/000E0000000001:4/PRESS_SHORT"
+	PadLock      = "HmIP-RF/000F0000000001:1/PRESS_LOCK"
+	PadUnlock    = "HmIP-RF/000F0000000001:2/PRESS_UNLOCK"
+
 	WindowDevice = "HmIP-RF/000A0000000002"
 	SirenDevice  = "HmIP-RF/000B0000000001"
+	FobDevice    = "HmIP-RF/000E0000000001"
+	PadDevice    = "HmIP-RF/000F0000000001"
 )
 
 func ref(s string) model.Ref {
@@ -149,7 +163,7 @@ func ref(s string) model.Ref {
 }
 
 // House is the fixture area "haus": one sensor of every kind and with every switch, one output
-// of every type. Exit delay 30 s at full protection and none at perimeter, entry delay 30 s,
+// of every type, a key fob with a key for every action and a keypad's first code. Exit delay 30 s at full protection and none at perimeter, entry delay 30 s,
 // alarm duration 180 s, light duration 60 min, three alarms per arming.
 func House() *model.Area {
 	a := model.NewArea("haus", "Haus")
@@ -172,6 +186,14 @@ func House() *model.Area {
 		{Channel: Lamp, Name: "Licht Flur", Type: model.OutputLight, On: all},
 		{Channel: Relay, Name: "Außensirene", Type: model.OutputSwitch, On: []model.AlarmKind{model.AlarmIntrusion, model.AlarmHazard}},
 		{Channel: Strobe, Name: "Blitzleuchte", Type: model.OutputSiren, On: []model.AlarmKind{model.AlarmIntrusion, model.AlarmPanic}, NotWhenSilent: true},
+	}
+	a.Controls = []model.Control{
+		{Datapoint: ref(KeyFull), Name: "Schlüsselbund Vollschutz", Action: model.ActionArmFull},
+		{Datapoint: ref(KeyPerimeter), Name: "Schlüsselbund Hüllschutz", Action: model.ActionArmPerimeter},
+		{Datapoint: ref(KeyDisarm), Name: "Schlüsselbund Unscharf", Action: model.ActionDisarm},
+		{Datapoint: ref(KeyPanic), Name: "Schlüsselbund Panik", Action: model.ActionPanic},
+		{Datapoint: ref(PadLock), Name: "Keypad Code 1", Action: model.ActionArmFull},
+		{Datapoint: ref(PadUnlock), Action: model.ActionDisarm},
 	}
 	if err := a.Check(); err != nil {
 		panic(err)

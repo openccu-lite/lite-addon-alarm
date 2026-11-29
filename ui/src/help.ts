@@ -22,6 +22,8 @@ export const TOPICS = [
     'walk-test',
     'outputs',
     'output-test',
+    'controls',
+    'keypad',
     'log',
     'interface',
     'programs',

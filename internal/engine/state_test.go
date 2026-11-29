@@ -123,7 +123,7 @@ func TestNames(t *testing.T) {
 		ModeDisarmed.String(): "disarmed", ModeExitDelay.String(): "exit_delay", ModeArmed.String(): "armed", ModeEntryDelay.String(): "entry_delay", Mode(9).String(): "mode(9)",
 		StatusDisarmed.String(): "DISARMED", StatusArming.String(): "ARMING", StatusArmedPerimeter.String(): "ARMED_PERIMETER", StatusArmedFull.String(): "ARMED_FULL",
 		StatusEntryDelay.String(): "ENTRY_DELAY", StatusTriggered.String(): "TRIGGERED", Status(9).String(): "status(9)",
-		SourceNone.String(): "none", SourceUser.String(): "user", SourceProgram.String(): "program", SourceRPC.String(): "rpc", SourceKind(9).String(): "source(9)",
+		SourceNone.String(): "none", SourceUser.String(): "user", SourceDevice.String(): "device", SourceRPC.String(): "rpc", SourceKind(9).String(): "source(9)",
 		Source{Kind: SourceUser}.String(): "user", Source{Kind: SourceRPC, Name: "ha"}.String(): "rpc:ha",
 		CondTamper.String(): "tamper", CondUnreachable.String(): "unreachable", CondLowBattery.String(): "low_battery", Condition(9).String(): "condition(9)",
 		OpSignal.String(): "signal", OpStop.String(): "stop", OpConfirm.String(): "confirm", Op(9).String(): "op(9)",

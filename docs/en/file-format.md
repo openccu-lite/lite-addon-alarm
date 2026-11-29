@@ -21,8 +21,8 @@ light_duration: 1h
 alarms_per_arming: 3
 silent: false
 unreachable_is_alarm: false
-rpc_may_disarm: false
-programs_may_bypass: false
+rpc_may_arm: false
+controls_may_bypass: false
 sensors:
   - datapoint: HmIP-RF/0000DA498D1234:1/STATE
     name: Haustür
@@ -83,6 +83,24 @@ outputs:
     type: switch
     on:
       - intrusion
+controls:
+  - datapoint: HmIP-RF/000B5D898B1234:1/PRESS_SHORT
+    name: Schlüsselbund Vollschutz
+    action: arm_full
+  - datapoint: HmIP-RF/000B5D898B1234:2/PRESS_SHORT
+    name: Schlüsselbund Hüllschutz
+    action: arm_perimeter
+  - datapoint: HmIP-RF/000B5D898B1234:3/PRESS_SHORT
+    name: Schlüsselbund Unscharf
+    action: disarm
+  - datapoint: BidCos-RF/OEQ2345678:4/PRESS_SHORT
+    action: panic
+  - datapoint: HmIP-RF/0034DD898A1234:1/PRESS_LOCK
+    name: Keypad Code 1
+    action: arm_full
+  - datapoint: HmIP-RF/0034DD898A1234:2/PRESS_UNLOCK
+    name: Keypad Code 1
+    action: disarm
 ```
 
 ## The area
@@ -101,10 +119,18 @@ characters. It never changes; the name can.
 | `alarms_per_arming` | how often the outputs start, per alarm kind, between an arming and the disarm or the acknowledgement | 1 to 10 | 3 |
 | `silent` | silent alarm: burglary, tamper and panic sound nothing (smoke and water always sound) | `true`, `false` | `false` |
 | `unreachable_is_alarm` | a sensor that becomes unreachable while armed is a tamper alarm, not only a warning | `true`, `false` | `false` |
-| `rpc_may_disarm` | clients of the lite-rpc interface may disarm, silence and acknowledge (they may always arm) | `true`, `false` | `false` |
-| `programs_may_bypass` | a program may arm anyway while sensors are open | `true`, `false` | `false` |
+| `rpc_may_arm` | clients of the lite-rpc interface may arm, disarm, silence and acknowledge; without it they see the area and can raise a panic alarm, nothing more | `true`, `false` | `false` |
+| `controls_may_bypass` | a control device may arm anyway while sensors are open (they are bypassed and named in the log) | `true`, `false` | `false` |
 | `sensors` | the sensors, at most 250 | a list | none |
 | `outputs` | the outputs, at most 32 | a list | none |
+| `controls` | the control devices, at most 64 | a list | none |
+
+Two of the switches had other names before control devices existed, and a file that still says them
+is read: `rpc_may_disarm` (clients might disarm, silence and acknowledge, and might always arm) as
+`rpc_may_arm`, and `programs_may_bypass` as `controls_may_bypass`. `true` stays `true`: an area whose
+clients might disarm lets them arm and disarm; one whose clients might only arm does not let them
+arm any more, until the switch is set. A file that says a switch under both names is refused. The
+page writes the names of today.
 
 A duration is whole hours, minutes and seconds, in that order: `30s`, `5min`, `1h`, `1min30s`. 3
 minutes is the usual alarm duration; it is a convention, not a law.
@@ -158,12 +184,32 @@ A sensor is a datapoint and which of its values count as active.
   siren".
 - Which channels can be what, and what is sent to them: [The devices](devices.md).
 
+## Control devices
+
+A control device is a key - of a remote control, a key fob, a wall button - or a code of a keypad:
+a datapoint that reports a press, and what the press does.
+
+| Key | Meaning |
+| --- | --- |
+| `datapoint` | `Interface/ADDRESS:CHANNEL/PARAMETER`: a key's `PRESS_SHORT`, a keypad's `PRESS_LOCK` or `PRESS_UNLOCK`; once per area. Required |
+| `name` | what the alarm log calls the control device; the datapoint when absent |
+| `action` | what a press does: `arm_full`, `arm_perimeter`, `disarm` or `panic`. Required |
+
+- A control device always works: `rpc_may_arm` is not about it.
+- A press arms over sensors that are not in order only with `controls_may_bypass`; without it the
+  arming is refused and logged.
+- The channel of a control device is no sensor's, in this area or another: a key is a control device
+  or a sensor, not both. The same datapoint can be a control device of several areas.
+- A keypad's code is two entries: its lock channel's `PRESS_LOCK` with `arm_full` or `arm_perimeter`,
+  and its unlock channel's `PRESS_UNLOCK` with `disarm`; see [The devices](devices.md#control-devices).
+
 ## What the reader refuses
 
 The files are a strict subset of YAML: block style only (an empty list is `[]`), no anchors, aliases
 or tags, one document, no key twice, no key the format does not know. A file that is refused - with
 its name and line in the log - does not exist for the alarm system until it is put right; the other
-areas run. The same holds for a ninth area and for an area whose output another area has.
+areas run. The same holds for a ninth area, for an area whose output another area has, and for an area whose
+control device is on a channel that is a sensor of another area.
 
-The writer writes one form only: every setting of the area, the defaults too; of a sensor and an
-output only what differs from "no". Reading a file and writing it again changes nothing in it.
+The writer writes one form only: every setting of the area, the defaults too; of a sensor, an
+output and a control device only what differs from "no". Reading a file and writing it again changes nothing in it.

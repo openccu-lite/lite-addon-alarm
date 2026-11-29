@@ -242,7 +242,7 @@ test('the dashboard in German, in the dark, at a phone\'s width and with less mo
     await expect(haus.getByTestId('readiness')).toHaveText('Bereit');
     await expect(haus.getByTestId('arm-perimeter')).toHaveText('Hüllschutz');
     await expect(haus.getByTestId('arm-full')).toHaveText('Vollschutz');
-    await expect.poll(() => placeNames(page)).toEqual(['Übersicht', 'Bereiche', 'Melder', 'Signalgeber', 'Alarmprotokoll']);
+    await expect.poll(() => placeNames(page)).toEqual(['Übersicht', 'Bereiche', 'Melder', 'Signalgeber', 'Bedienteile', 'Alarmprotokoll']);
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
 
     // dark is dark and light is light, and a state's colour is read on both

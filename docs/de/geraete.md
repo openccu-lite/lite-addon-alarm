@@ -51,9 +51,39 @@ nichts. Jeder gemeldete Tastendruck zählt als ein Auslösen; was das System von
 weiß, wird beim Start nicht gelesen. Eine Taste kann nur ein `panic`-Melder sein und nennt keine
 Werte in `active`.
 
-Scharf- und Unscharfschalten mit Schlüsselbundfernbedienung, Wandtaster oder Tastenfeld ist nicht
-eingebaut: das ist ein Programm auf den Tastendruck, das den Bereich über dessen eigene Schnittstelle
-schaltet.
+Eine Taste, die scharf und unscharf schaltet, ist kein Melder, sondern ein Bedienteil, siehe unten;
+eine Taste ist das eine oder das andere.
+
+## Bedienteile
+
+Die Bedienteile eines Bereichs sind Datenpunkte dieser Art – ein Tastendruck, der gemeldet und nie
+gelesen wird:
+
+| Kanaltyp | Tastendruck | Geräte |
+| --- | --- | --- |
+| `KEY_TRANSCEIVER`, `MULTI_MODE_INPUT_TRANSMITTER` | `PRESS_SHORT` | HmIP-Fernbedienungen, Schlüsselbundfernbedienungen und Wandtaster (HmIP-KRCA, -KRC4, -WRC2, -WRC6, -BRC2), Eingänge im Tastermodus |
+| `KEY`, `VIRTUAL_KEY` | `PRESS_SHORT` | die klassischen (HM-RC-4-2, HM-RC-Sec4-2, HM-RC-Key4-2, HM-PB-2-WM55 und ihre Verwandten), die virtuellen Tasten des Systems |
+| `ACCESS_TRANSCEIVER` | `PRESS_LOCK`, `PRESS_UNLOCK` | das Keypad HmIP-WKP |
+
+- **Nur der kurze Tastendruck.** Ein langer Tastendruck wird wieder und wieder gemeldet, solange die
+  Taste gehalten wird; ein Scharfschalten darf nicht davon abhängen, wie lange ein Daumen auf einer
+  Taste liegt. `PRESS_LONG` bleibt dem Panikmelder.
+- **Jeder gemeldete Tastendruck zählt einmal**, wenn er ankommt. Was das System von einem früheren
+  noch weiß, wird beim Start nicht gelesen, und ein Tastendruck, während das Addon nicht lief, ist
+  verloren: nichts wird verspätet scharf oder unscharf geschaltet.
+- **Das Keypad** prüft seine Codes selbst und hat je Code zwei Kanäle: die Kanäle 1 und 2 sind
+  Sperren und Entsperren des ersten Codes, 3 und 4 des zweiten, bis 15 und 16 für den achten. Das
+  Sperren schaltet in der Stufe scharf, die die Datei des Bereichs nennt, das Entsperren unscharf.
+  Ein Code verlässt das Keypad nie.
+- **Überwachung:** Batterie, Erreichbarkeit und Sabotagekontakt des Geräts eines Bedienteils werden
+  wie bei einem Melder gelesen und sind Hinweise, nie ein Alarm.
+- Ein Datenpunkt, der kein gemeldeter Tastendruck ist, oder ein anderer Tastendruck als diese drei
+  wird beim Speichern des Bereichs abgelehnt; in einer von Hand bearbeiteten Datei steht es beim
+  Start im Protokoll des Dienstes, und er tut nichts.
+
+Ob eine batteriebetriebene HmIP-Fernbedienung ihre Tastendrücke überhaupt an das System meldet, ist
+Sache des Systems und des Geräts: eine Taste, deren Tastendrücke nicht in der Spalte „Letzte
+Betätigung“ erscheinen, hört auch die Alarmanlage nicht.
 
 ## Lesen beim Start und nach einer Unterbrechung
 
@@ -194,5 +224,8 @@ noch zu hören und zu sehen:
 - Dauern über 65 Sekunden bei alter Sirenen-Firmware;
 - ob das optische Signal eine Stunde läuft, wenn es so verlangt wird;
 - die eigenen Grenzen der Außensirene;
-- das Tastenfeld HmIP-WKP: seine Verriegeln- und Entriegeln-Ereignisse sollten wie Tastendrücke
-  ankommen.
+- das Keypad HmIP-WKP: auf dem Prüftisch stand keines. Dass seine Sperr- und Entsperr-Ereignisse wie
+  Tastendrücke ankommen und dass die Kanäle 1 und 2 zu seinem ersten Code gehören, ist allein aus
+  seiner Beschreibung gelesen;
+- ob eine HmIP-Fernbedienung oder Schlüsselbundfernbedienung ihre Tastendrücke meldet, ohne dass
+  sonst etwas im System die Taste verwendet (die virtuellen Tasten des Systems tun es).

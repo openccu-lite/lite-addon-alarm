@@ -14,6 +14,7 @@ export const LEVELS: readonly Level[] = ['perimeter', 'full'];
 export const SENSOR_KINDS = ['door', 'window', 'motion', 'tamper', 'hazard', 'panic'] as const;
 export const ALARM_KINDS = ['intrusion', 'tamper', 'panic', 'hazard'] as const;
 export const OUTPUT_TYPES = ['siren', 'light', 'switch'] as const;
+export const CONTROL_ACTIONS = ['arm_full', 'arm_perimeter', 'disarm', 'panic'] as const;
 
 export interface SensorConfig {
     datapoint: string;
@@ -37,6 +38,13 @@ export interface OutputConfig {
     values: Record<string, string | number | boolean>;
 }
 
+/** A control device: a key of a remote or a wall button, or a keypad's code - a press, and what it does. */
+export interface ControlConfig {
+    datapoint: string;
+    name: string;
+    action: string;
+}
+
 /** An area's file; its times are whole seconds. */
 export interface AreaConfig {
     key: string;
@@ -48,10 +56,11 @@ export interface AreaConfig {
     alarms_per_arming: number;
     silent: boolean;
     unreachable_is_alarm: boolean;
-    rpc_may_disarm: boolean;
-    programs_may_bypass: boolean;
+    rpc_may_arm: boolean;
+    controls_may_bypass: boolean;
     sensors: SensorConfig[];
     outputs: OutputConfig[];
+    controls: ControlConfig[];
 }
 
 export interface Blocker {
@@ -102,6 +111,17 @@ export interface OutputView {
     low_battery: boolean;
 }
 
+export interface ControlView {
+    datapoint: string;
+    label: string;
+    system_name?: string;
+    action: string;
+    last_press?: string;
+    tamper: boolean;
+    unreachable: boolean;
+    low_battery: boolean;
+}
+
 export interface Area {
     key: string;
     name: string;
@@ -118,6 +138,7 @@ export interface Area {
     light_until?: string;
     sensors: SensorView[];
     outputs: OutputView[];
+    controls: ControlView[];
     interfaces_down: string[];
     state_lost: boolean;
     unsaved?: string;
@@ -166,6 +187,13 @@ export interface OutputChoice {
     level?: boolean;
 }
 
+/** A control device a channel can be: for a keypad's code its number and what the press does. */
+export interface ControlChoice {
+    datapoint: string;
+    action?: string;
+    code?: number;
+}
+
 export interface DeviceChannel {
     address: string;
     name?: string;
@@ -173,6 +201,7 @@ export interface DeviceChannel {
     rooms?: string[];
     sensors?: Proposal[];
     output?: OutputChoice;
+    controls?: ControlChoice[];
 }
 
 export interface Device {
@@ -186,6 +215,7 @@ export interface Device {
 export interface Problem {
     sensor?: string;
     output?: string;
+    control?: string;
     error: string;
 }
 
@@ -398,7 +428,7 @@ export function alarmKindLabel(kind: string, t: T): string {
 
 /** A sensor's name as an alarm shows it: the panic command has none of its own. */
 export function activationName(a: Activation, t: T): string {
-    return a.sensor.startsWith('panic (') ? t('Panic button on the page or a program') : a.sensor;
+    return a.sensor.startsWith('panic (') ? t('Panic, from the page or over the interface') : a.sensor;
 }
 
 /** How many sensors raised the alarm after the first. */
@@ -585,6 +615,111 @@ export function deviceOf(ref: string): string {
     return i < 0 ? ref : ref.slice(0, i);
 }
 
+// --- control devices ---
+
+export function controlActionLabel(action: string, t: T): string {
+    switch (action) {
+        case 'arm_full':
+            return t('Full protection');
+        case 'arm_perimeter':
+            return t('Perimeter');
+        case 'disarm':
+            return t('Disarm');
+        case 'panic':
+            return t('Panic');
+    }
+    return action;
+}
+
+/** What a press of a datapoint can do: a keypad's lock arms, its unlock disarms, a key does whatever is chosen. */
+export function controlActions(datapoint: string): string[] {
+    if (datapoint.endsWith('/PRESS_LOCK')) return ['arm_full', 'arm_perimeter'];
+    if (datapoint.endsWith('/PRESS_UNLOCK')) return ['disarm'];
+    return [...CONTROL_ACTIONS];
+}
+
+/** A control device's state: in order, or what its device reports about itself. */
+export function controlState(c: ControlView, t: T): {text: string; look: 'quiet' | 'trouble'} {
+    if (c.unreachable) return {text: t('unreachable'), look: 'trouble'};
+    if (c.tamper) return {text: t('tamper'), look: 'trouble'};
+    return {text: t('ready'), look: 'quiet'};
+}
+
+/** One thing the control picker offers: a key, or a code of a keypad with its lock and its unlock. */
+export interface ControlCandidate {
+    /** What tells the entries apart: the key's datapoint, or the code's lock datapoint. */
+    id: string;
+    name: string;
+    device: string;
+    rooms: string;
+    /** The code's number on its keypad; 0 for a key. */
+    code: number;
+    /** The datapoints: a key has one press; a code's lock arms and its unlock disarms. */
+    press: string;
+    lock: string;
+    unlock: string;
+}
+
+/** The keys and the keypad codes of the system's devices that can be control devices, those a search names. */
+export function controlCandidates(devices: Device[], query: string, t: T): ControlCandidate[] {
+    const q = query.trim().toLowerCase();
+    const out: ControlCandidate[] = [];
+    const add = (c: ControlCandidate, more: string) => {
+        const text = [c.id, c.name, c.device, c.rooms, more].join(' ').toLowerCase();
+        if (!q || text.includes(q)) out.push(c);
+    };
+    for (const d of devices) {
+        const device = [d.name, d.type].filter(Boolean).join(' · ');
+        // a keypad: the lock and the unlock of one code are two channels, offered as one entry
+        const codes = new Map<number, {lock: string; unlock: string; rooms: string}>();
+        for (const c of d.channels) {
+            for (const p of c.controls ?? []) {
+                const datapoint = `${d.interface}/${c.address}/${p.datapoint}`;
+                const rooms = (c.rooms ?? []).join(', ');
+                if (!p.code) {
+                    add({id: datapoint, name: c.name || d.name || c.address, device, rooms, code: 0, press: datapoint, lock: '', unlock: ''}, c.type);
+                    continue;
+                }
+                const code = codes.get(p.code) ?? {lock: '', unlock: '', rooms};
+                if (p.action === 'disarm') code.unlock = datapoint;
+                else code.lock = datapoint;
+                codes.set(p.code, code);
+            }
+        }
+        for (const [n, code] of [...codes].sort((a, b) => a[0] - b[0])) {
+            if (!code.lock || !code.unlock) continue;
+            add({id: code.lock, name: t('{name}, code {n}', {name: d.name || d.address, n}), device, rooms: code.rooms, code: n, press: '', lock: code.lock, unlock: code.unlock}, 'keypad');
+        }
+    }
+    return out;
+}
+
+/** The control devices a picked entry becomes: a key with the action chosen; a code's lock arming at the level chosen and its unlock disarming. */
+export function controlsFromCandidate(c: ControlCandidate, name: string, action: string): ControlConfig[] {
+    const n = name.trim();
+    if (!c.code) return [{datapoint: c.press, name: n, action}];
+    return [
+        {datapoint: c.lock, name: n, action: action === 'arm_perimeter' ? 'arm_perimeter' : 'arm_full'},
+        {datapoint: c.unlock, name: n, action: 'disarm'},
+    ];
+}
+
+/** Why a channel cannot be a control device of an area: it is one already, or a sensor of some area (a key is one or the other). '' when it can. */
+export function controlTaken(areas: Area[], key: string, datapoints: string[], t: T): string {
+    const own = areas.find((a) => a.key === key);
+    if (own && datapoints.some((dp) => own.config.controls.some((c) => c.datapoint === dp))) return t('is a control device of this area');
+    for (const a of areas) {
+        if (datapoints.some((dp) => a.config.sensors.some((s) => channelOf(s.datapoint) === channelOf(dp)))) return t('is a sensor of the area {name}', {name: a.name});
+    }
+    return '';
+}
+
+/** Why a channel cannot be a sensor: it is a control device of some area. '' when it can. */
+export function sensorTakenByControl(areas: Area[], channel: string, t: T): string {
+    const a = areas.find((x) => x.config.controls.some((c) => channelOf(c.datapoint) === channel));
+    return a ? t('is a control device of the area {name}', {name: a.name}) : '';
+}
+
 // --- outputs ---
 
 export function outputTypeLabel(type: string, t: T): string {
@@ -670,10 +805,11 @@ export function newArea(): AreaConfig {
         alarms_per_arming: 3,
         silent: false,
         unreachable_is_alarm: false,
-        rpc_may_disarm: false,
-        programs_may_bypass: false,
+        rpc_may_arm: false,
+        controls_may_bypass: false,
         sensors: [],
         outputs: [],
+        controls: [],
     };
 }
 
@@ -745,6 +881,13 @@ export function warnings(o: Overview, t: T): Warning[] {
             if (s.unreachable && once('u' + deviceOf(s.datapoint))) add('unreachable', a.name, t('{name} is unreachable', {name: s.label}));
         }
     }
+    // the control devices: what they report is never an alarm, and worth knowing all the same
+    for (const a of o.areas) {
+        for (const c of a.controls) {
+            if (c.tamper && once('t' + deviceOf(c.datapoint))) add('tamper', a.name, t('{name}: tamper contact open', {name: c.label}));
+            if (c.unreachable && once('u' + deviceOf(c.datapoint))) add('unreachable', a.name, t('{name} is unreachable', {name: c.label}));
+        }
+    }
     for (const a of o.areas) {
         for (const s of a.sensors) {
             if (!s.known && !s.unreachable && !a.interfaces_down.length && once('k' + s.datapoint)) add('unknown', a.name, t('{name}: no value yet', {name: s.label}));
@@ -756,6 +899,9 @@ export function warnings(o: Overview, t: T): Warning[] {
         }
         for (const x of a.outputs) {
             if (x.low_battery && once('b' + deviceOf(x.channel))) add('battery', a.name, t('{name}: battery low', {name: x.label}));
+        }
+        for (const c of a.controls) {
+            if (c.low_battery && once('b' + deviceOf(c.datapoint))) add('battery', a.name, t('{name}: battery low', {name: c.label}));
         }
     }
     return out;
@@ -837,6 +983,7 @@ export function refusalText(detail: string, names: string, t: T): string {
     for (const level of ['perimeter', 'full']) {
         if (detail === `arm ${level}: not ready`) return t('{level} refused - not ready: {names}', {level: levelLabel(level, t), names});
         if (detail === `arm ${level}: armed at the other level`) return t('{level} refused: armed at the other level', {level: levelLabel(level, t)});
+        if (detail === `arm ${level}: not allowed for this source`) return t('{level} refused: not allowed for this source', {level: levelLabel(level, t)});
     }
     switch (detail) {
         case 'disarm: not allowed for this source':
@@ -919,7 +1066,7 @@ export function logText(e: LogEntry, t: T): string {
     return e.event;
 }
 
-/** Who gave a command: "user:anna" becomes "anna", a program and an interface client say what they are. */
+/** Who gave a command: "user:anna" becomes "anna", a control device and an interface client say what they are. */
 export function sourceLabel(source: string | undefined, t: T): string {
     if (!source) return '';
     const i = source.indexOf(':');
@@ -928,8 +1075,8 @@ export function sourceLabel(source: string | undefined, t: T): string {
     switch (kind) {
         case 'user':
             return name || t('a person on the page');
-        case 'program':
-            return name ? t('program {name}', {name}) : t('a program');
+        case 'device':
+            return name ? t('control device {name}', {name}) : t('a control device');
         case 'rpc':
             return name ? t('interface client {name}', {name}) : t('an interface client');
     }
@@ -983,8 +1130,8 @@ export interface SaveResult {
     problems?: Problem[];
 }
 
-/** The problem the devices have with a sensor or an output of a save, '' for none. */
+/** The problem the devices have with a sensor, an output or a control device of a save, '' for none. */
 export function problemAt(result: SaveResult | null, ref: string): string {
-    const p = result?.problems?.find((x) => x.sensor === ref || x.output === ref);
+    const p = result?.problems?.find((x) => x.sensor === ref || x.output === ref || x.control === ref);
     return p ? p.error : '';
 }

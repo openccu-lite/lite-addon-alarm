@@ -226,27 +226,27 @@ func (e *Engine) keys() []string {
 }
 
 // Arm arms an area at a level. When sensors block it, the arming is refused with a
-// *NotReadyError that names them; with anyway a person - and a program where the area allows
-// it - arms all the same, and exactly these sensors are bypassed until the disarm. Every
-// source may arm.
+// *NotReadyError that names them; with anyway a person - and a control device where the area
+// allows it - arms all the same, and exactly these sensors are bypassed until the disarm. A
+// person and a control device always may arm; a client of the lite-rpc interface only where
+// the area's switch allows it (ErrNotAllowed otherwise).
 func (e *Engine) Arm(key string, level model.Level, anyway bool, src Source) error {
 	return e.one(key, Event{Kind: EvArm, Level: level, Anyway: anyway, Source: src})
 }
 
-// Disarm disarms an area and stops its outputs. A person and a program always may; a client of
-// the lite-rpc interface only where the area's switch allows it (ErrNotAllowed otherwise).
+// Disarm disarms an area and stops its outputs. The sources as for Arm.
 func (e *Engine) Disarm(key string, src Source) error {
 	return e.one(key, Event{Kind: EvDisarm, Source: src})
 }
 
 // Silence stops an area's outputs; the alarm stays in the memory, the arming as it is. The
-// sources as for Disarm.
+// sources as for Arm.
 func (e *Engine) Silence(key string, src Source) error {
 	return e.one(key, Event{Kind: EvSilence, Source: src})
 }
 
 // Acknowledge clears an area's alarm memory (and stops what still sounds). The sources as for
-// Disarm.
+// Arm.
 func (e *Engine) Acknowledge(key string, src Source) error {
 	return e.one(key, Event{Kind: EvAcknowledge, Source: src})
 }
@@ -260,6 +260,13 @@ func (e *Engine) Panic(key string, src Source) error {
 // while the area is disarmed and no alarm is running (ErrNotAllowed, ErrNotDisarmed otherwise).
 func (e *Engine) Test(key, channel string, src Source) error {
 	return e.one(key, Event{Kind: EvTest, Channel: channel, Source: src})
+}
+
+// Control takes a press of a control device (its datapoint, "Interface/ADDRESS:CHANNEL/
+// PARAMETER"): every area that has it as a control device does what its file says the press
+// does. What an area refuses - an arming over an open window - is in its log.
+func (e *Engine) Control(datapoint string) {
+	e.all(Event{Kind: EvControl, Datapoint: datapoint})
 }
 
 // Sensor takes a datapoint's value ("Interface/ADDRESS:CHANNEL/PARAMETER"); every area that

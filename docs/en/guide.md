@@ -4,7 +4,7 @@ Alarm is an alarm system for openccu-lite: areas that are armed and disarmed as 
 
 ## <a id="overview"></a>Overview
 
-The page has five places, in the panel at its left side: **Overview** (the dashboard), **Areas**, **Sensors**, **Outputs** and **Alarm log**. The button on top of the panel folds it to its icons; on a phone the icons are what is shown, and the button opens the panel over the page. The lists of sensors, of outputs and the alarm log are tables: a click on a column's label sorts by it, the search field looks through every column. The address names the place, and for the sensors and outputs the area: a reload stays where it was, a bookmark opens it, and the browser's back and forward walk through what was shown.
+The page has six places, in the panel at its left side: **Overview** (the dashboard), **Areas**, **Sensors**, **Outputs**, **Control devices** and **Alarm log**. The button on top of the panel folds it to its icons; on a phone the icons are what is shown, and the button opens the panel over the page. The lists of sensors, of outputs and the alarm log are tables: a click on a column's label sorts by it, the search field looks through every column. The address names the place, and for the sensors and outputs the area: a reload stays where it was, a bookmark opens it, and the browser's back and forward walk through what was shown.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/en/dashboard-dark.png"><img alt="The dashboard with two areas" src="../screenshots/en/dashboard.png"></picture>
 
@@ -75,7 +75,7 @@ The page is behind the system's login, and what you may do follows your level th
 | --- | --- |
 | read | sees everything, changes nothing: the dashboard is a view |
 | operate, configure | arms, disarms, silences and acknowledges |
-| administer | also changes areas, sensors and outputs, and tests outputs |
+| administer | also changes areas, sensors, outputs and control devices, and tests outputs |
 
 ## <a id="areas"></a>Areas
 
@@ -98,8 +98,8 @@ An area is a part of the house that is armed and disarmed as one - the house, th
 
 - **Silent alarm:** intrusion, tamper and panic alarms make no sound; lights still show unless an output says otherwise. Hazard alarms (smoke, water) always sound.
 - **Unreachable counts as an alarm:** a watched sensor that cannot be reached any more while the area is armed raises a tamper alarm. Without this it is a warning and an entry in the log.
-- **Clients of the system's interface may disarm:** software that speaks to the system (Node-RED, Home Assistant, an MQTT bridge) may always arm; with this switch it may also disarm, silence and acknowledge.
-- **Programs may arm anyway:** a program may arm although sensors are open; they are bypassed and named in the log.
+- **Allow arming and disarming over lite-rpc:** software that speaks to the system - programs of the Logic addon, Node-RED, Home Assistant, an MQTT bridge - may arm and disarm this area, silence its siren and acknowledge its alarm. Without the switch the area is only shown to such software; a panic alarm it can raise all the same. See [Programs and other software](#interface). The [control devices](#controls) of the area do not need this switch: they always work.
+- **Control devices may arm anyway:** a key or a keypad's code arms although sensors are open; these sensors are bypassed and named in the log. Without the switch such an arming is refused, and the log says which sensors were in the way.
 
 ## <a id="sensors"></a>Sensors
 
@@ -151,6 +151,32 @@ Per output you choose the kinds of alarm it reacts to, for a siren its tone and 
 
 **Test** switches one output on for five seconds, with all it can - a siren with sound and light. It works only while the area is disarmed and no alarm is running, and every test is an entry in the alarm log.
 
+## <a id="controls"></a>Control devices
+
+The keys and codes that arm and disarm an area from the wall and from your pocket: keys of remote controls, key fobs and wall buttons, and the codes of a keypad. **Add a control device** lists the keys of your devices with the names they have in the system; for each you choose what a press does:
+
+| A press | Does |
+| --- | --- |
+| Full protection | arms the area at full protection, with its exit delay |
+| Perimeter | arms the area at perimeter |
+| Disarm | disarms the area - in every state: during the exit and the entry delay, and during an alarm, whose sirens and lights stop |
+| Panic | raises a panic alarm, armed or not |
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/en/controls-dark.png"><img alt="The control devices of an area" src="../screenshots/en/controls.png"></picture>
+
+- **A control device always works.** The area's switch for software that speaks to the system is not about it: an area that no software may arm is still armed and disarmed by its keys.
+- **It is the short press that counts.** A long press repeats for as long as the key is held; it stays what it is for a [panic sensor](#sensor-kinds).
+- **A key is a control device or a sensor, not both:** a key that arms an area cannot also be a panic sensor, of this area or another - one press would do two things. Such a choice is refused when it is saved. The same key can be a control device of several areas: one press then arms the house and the garage.
+- **Open sensors:** a key does not arm over sensors that are not in order. The arming is refused and the alarm log names the sensors - unless the area's switch [Control devices may arm anyway](#area-switches) is on: then they are bypassed, as on the page. A siren with confirmation tones tells at the door whether the arming was taken.
+- **The log names the key:** every arming, disarming and alarm by a control device stands in the alarm log with the device's name. The column **Last press** shows when each key last reported - press a key and watch it.
+- **What a control device reports about itself** - a low battery, that it cannot be reached, an open tamper contact - is a warning and an entry in the log, and never an alarm: a key fob leaves the house with its owner.
+
+Whoever holds a key that disarms can disarm: keep count of your key fobs, and remove a lost one here.
+
+### <a id="keypad"></a>A keypad
+
+The keypad HmIP-WKP checks its codes itself; the alarm system never sees one. It reports that a code was used to lock or to unlock, and which of its up to eight codes it was. **Add a control device** lists each code of a keypad; you choose the level its **lock** arms at, and its **unlock** disarms. So one code can arm at full protection and another at perimeter, and a code of a guest can be taken out again without touching the others. The codes themselves, and how often a wrong one may be tried, are set in the keypad's device settings in the system.
+
 ## <a id="log"></a>The alarm log
 
 Every arming and disarming with who or what did it, every alarm with its sensor, bypassed sensors, silences and acknowledgements, warnings as they come and go, failed outputs, tests and changed settings - the newest first, by area and by what an entry is about, and as a CSV file. Each area keeps its newest 500 entries.
@@ -179,8 +205,9 @@ An area is the device `area-<key>` of the type `ALARM-AREA` (the key is the one 
 
 What a write may do is decided by the alarm system, not by who sends it:
 
-- **Arming is always possible** - but never over sensors that are not in order: the write is refused with the names of the sensors ("not ready: Kitchen window (open)"). `READY` says beforehand whether it will work. Arming anyway is done on the page only.
-- **Disarming, silencing and acknowledging are refused** unless the area's switch [Clients of the system's interface may disarm](#area-switches) is on. The system does not tell the alarm system which software made a call, so the switch is for all of them: a program of yours and every other client that holds a credential for the system.
+- **Arming, disarming, silencing and acknowledging are refused** unless the area's switch [Allow arming and disarming over lite-rpc](#area-switches) is on. The system does not tell the alarm system which software made a call, so the switch is for all of them: a program of yours and every other client that holds a credential for the system. It is off for a new area.
+- **With the switch on, arming still never goes over sensors that are not in order:** the write is refused with the names of the sensors ("not ready: Kitchen window (open)"). `READY` says beforehand whether it will work. Arming anyway is done on the page, and by a control device where the area allows it.
+- **A panic alarm can always be raised.** It can only raise an alarm, never take protection away; and software that may switch the system's devices could switch a siren itself.
 - A refused write answers with an error that says why, and stands in the alarm log as "Refused". Everything done this way is in the log as done by "Interface client".
 - An output cannot be tested, and an area cannot be changed, through the interface.
 
@@ -188,11 +215,8 @@ Who may read and write at all is the system's: a credential that may read device
 
 ### <a id="programs"></a>A key fob, a keypad, a schedule
 
-The alarm system has no remote controls, codes or timetables of its own: a program does that, with the area's device.
-
-- **A key fob or a wall button:** a program with the key's press as its trigger writes `ARM` of the area - `FULL` on one key, `DISARMED` on another. For the second the area's switch for clients must be on.
-- **A keypad** that checks its codes itself and reports "locked" and "unlocked" is used the same way: its report is the trigger.
-- **A schedule:** a program at a time of day writes `ARM` with `PERIMETER` in the evening. When a window is open the write is refused and the program's run says so - make `READY` a condition, or let the program tell you.
+- **A key fob, a wall button, a keypad:** these are [control devices](#controls) of the area. They need no program and no switch, and they work while the Logic addon does not run.
+- **A schedule:** the alarm system has no timetable of its own. A program at a time of day writes `ARM` with `PERIMETER` in the evening; the area's switch for lite-rpc must be on for it. When a window is open the write is refused and the program's run says so - make `READY` a condition, or let the program tell you.
 - **What else should happen:** a light that shows the state, a spoken message during the entry delay, a message to your phone - programs with `STATE` or `ALARM` as their trigger.
 
 ### <a id="notifications"></a>Notifications

@@ -2,7 +2,7 @@ import {describe, expect, it} from 'vitest';
 
 import {MESSAGES} from './messages.js';
 import * as m from './model.js';
-import type {Area, AreaConfig, Device, LogEntry, OutputView, Overview, SensorView, T} from './model.js';
+import type {Area, AreaConfig, ControlView, Device, LogEntry, OutputView, Overview, SensorView, T} from './model.js';
 
 // the texts as the page shows them in English, with their values filled in
 const t: T = (key, params, count) => {
@@ -21,10 +21,13 @@ function sensor(over: Partial<SensorView> = {}): SensorView {
 function output(over: Partial<OutputView> = {}): OutputView {
     return {channel: 'HmIP-RF/B:3', label: 'Sirene', type: 'siren', acoustic: false, optical: false, testing: false, unreachable: false, low_battery: false, ...over};
 }
+function control(over: Partial<ControlView> = {}): ControlView {
+    return {datapoint: 'HmIP-RF/K:1/PRESS_SHORT', label: 'Schlüsselbund', action: 'arm_full', tamper: false, unreachable: false, low_battery: false, ...over};
+}
 function area(over: Partial<Area> = {}): Area {
     return {
         key: 'haus', name: 'Haus', status: 'DISARMED', level: '', delay: 0, blockers: {perimeter: [], full: []}, alarm: null, sounding: false, lit: false, silenced: false,
-        sensors: [], outputs: [], interfaces_down: [], state_lost: false, config: {...m.newArea(), key: 'haus', name: 'Haus'}, ...over,
+        sensors: [], outputs: [], controls: [], interfaces_down: [], state_lost: false, config: {...m.newArea(), key: 'haus', name: 'Haus'}, ...over,
     };
 }
 function overview(areas: Area[], over: Partial<Overview> = {}): Overview {
@@ -128,7 +131,7 @@ describe('the alarm', () => {
     it('names its kind and its sensor', () => {
         expect(['intrusion', 'tamper', 'panic', 'hazard', 'x'].map((k) => m.alarmKindLabel(k, t))).toEqual(['Intrusion', 'Tamper', 'Panic', 'Hazard', 'x']);
         expect(m.activationName(memory.first, t)).toBe('Haustür');
-        expect(m.activationName({kind: 'panic', sensor: 'panic (user:anna)', at: ''}, t)).toBe('Panic button on the page or a program');
+        expect(m.activationName({kind: 'panic', sensor: 'panic (user:anna)', at: ''}, t)).toBe('Panic, from the page or over the interface');
         expect(m.furtherActivations(memory)).toBe(3);
     });
     it('can be silenced while it sounds or lights, and runs until its time is over', () => {
@@ -200,6 +203,81 @@ describe('the picker', () => {
         for (const q of ['haust', 'FLUR', 'swdo', 'shutter', ' A:1 ', 'kontakt']) expect(m.candidates(devices, 'sensor', q), q).toHaveLength(1);
         expect(m.candidates(devices, 'sensor', 'sirene')).toEqual([]);
         expect(m.candidates(devices, 'output', 'asir')).toHaveLength(1);
+    });
+});
+
+describe('control devices', () => {
+    const devices: Device[] = [
+        {interface: 'HmIP-RF', address: '000K', name: 'Schlüsselbund', type: 'HmIP-KRCA', channels: [
+            {address: '000K:1', name: 'Taste Vollschutz', type: 'KEY_TRANSCEIVER', rooms: ['Flur'], sensors: [{datapoint: 'PRESS_LONG', kind: 'panic', levels: [], active: []}], controls: [{datapoint: 'PRESS_SHORT'}]},
+            {address: '000K:2', type: 'KEY_TRANSCEIVER', controls: [{datapoint: 'PRESS_SHORT'}]},
+        ]},
+        {interface: 'BidCos-RF', address: 'OEQ1', type: 'HM-PB-2-WM55-2', channels: [{address: 'OEQ1:1', type: 'KEY', controls: [{datapoint: 'PRESS_SHORT'}]}]},
+        // a keypad: the codes' lock and unlock channels become one entry per code; a code that
+        // lacks one of the two is not offered
+        {interface: 'HmIP-RF', address: '000P', name: 'Keypad Haustür', type: 'HmIP-WKP', channels: [
+            {address: '000P:3', type: 'ACCESS_TRANSCEIVER', controls: [{datapoint: 'PRESS_LOCK', action: 'arm_full', code: 2}]},
+            {address: '000P:4', type: 'ACCESS_TRANSCEIVER', controls: [{datapoint: 'PRESS_UNLOCK', action: 'disarm', code: 2}]},
+            {address: '000P:1', type: 'ACCESS_TRANSCEIVER', rooms: ['Eingang'], controls: [{datapoint: 'PRESS_LOCK', action: 'arm_full', code: 1}]},
+            {address: '000P:2', type: 'ACCESS_TRANSCEIVER', rooms: ['Eingang'], controls: [{datapoint: 'PRESS_UNLOCK', action: 'disarm', code: 1}]},
+            {address: '000P:5', type: 'ACCESS_TRANSCEIVER', controls: [{datapoint: 'PRESS_LOCK', action: 'arm_full', code: 3}]},
+            {address: '000P:8', type: 'ACCESS_TRANSCEIVER', controls: [{datapoint: 'PRESS_UNLOCK', action: 'disarm', code: 4}]},
+        ]},
+        {interface: 'HmIP-RF', address: '000Q', type: 'HmIP-WKP', channels: [
+            {address: '000Q:1', type: 'ACCESS_TRANSCEIVER', controls: [{datapoint: 'PRESS_LOCK', action: 'arm_full', code: 1}]},
+            {address: '000Q:2', type: 'ACCESS_TRANSCEIVER', controls: [{datapoint: 'PRESS_UNLOCK', action: 'disarm', code: 1}]},
+        ]},
+        {interface: 'HmIP-RF', address: '000S', name: 'Sirene', type: 'HmIP-ASIR', channels: [{address: '000S:3', type: 'ALARM_SWITCH_VIRTUAL_RECEIVER', output: {types: ['siren']}}]},
+    ];
+    it('are keys and a keypad\'s codes, to search and choose from', () => {
+        const all = m.controlCandidates(devices, '', t);
+        expect(all.map((c) => `${c.id}|${c.name}|${c.device}|${c.rooms}|${c.code}`)).toEqual([
+            'HmIP-RF/000K:1/PRESS_SHORT|Taste Vollschutz|Schlüsselbund · HmIP-KRCA|Flur|0',
+            'HmIP-RF/000K:2/PRESS_SHORT|Schlüsselbund|Schlüsselbund · HmIP-KRCA||0',
+            'BidCos-RF/OEQ1:1/PRESS_SHORT|OEQ1:1|HM-PB-2-WM55-2||0',
+            'HmIP-RF/000P:1/PRESS_LOCK|Keypad Haustür, code 1|Keypad Haustür · HmIP-WKP|Eingang|1',
+            'HmIP-RF/000P:3/PRESS_LOCK|Keypad Haustür, code 2|Keypad Haustür · HmIP-WKP||2',
+            'HmIP-RF/000Q:1/PRESS_LOCK|000Q, code 1|HmIP-WKP||1',
+        ]);
+        expect(all[3]).toMatchObject({press: '', lock: 'HmIP-RF/000P:1/PRESS_LOCK', unlock: 'HmIP-RF/000P:2/PRESS_UNLOCK'});
+        expect(all[0]).toMatchObject({press: 'HmIP-RF/000K:1/PRESS_SHORT', lock: '', unlock: ''});
+        expect(m.controlCandidates(devices, ' keypad ', t).map((c) => c.id)).toEqual(['HmIP-RF/000P:1/PRESS_LOCK', 'HmIP-RF/000P:3/PRESS_LOCK', 'HmIP-RF/000Q:1/PRESS_LOCK']);
+        expect(m.controlCandidates(devices, 'key_transceiver', t)).toHaveLength(2);
+        expect(m.controlCandidates(devices, 'flur', t)).toHaveLength(1);
+        expect(m.controlCandidates(devices, 'sirene', t)).toEqual([]);
+    });
+    it('become entries of the area\'s file: a key one, a code its lock and its unlock', () => {
+        const all = m.controlCandidates(devices, '', t);
+        expect(m.controlsFromCandidate(all[0]!, ' Schlüsselbund Panik ', 'panic')).toEqual([{datapoint: 'HmIP-RF/000K:1/PRESS_SHORT', name: 'Schlüsselbund Panik', action: 'panic'}]);
+        expect(m.controlsFromCandidate(all[3]!, 'Keypad Anna', 'arm_perimeter')).toEqual([
+            {datapoint: 'HmIP-RF/000P:1/PRESS_LOCK', name: 'Keypad Anna', action: 'arm_perimeter'},
+            {datapoint: 'HmIP-RF/000P:2/PRESS_UNLOCK', name: 'Keypad Anna', action: 'disarm'},
+        ]);
+        // a code's lock never does anything but arm, whatever was chosen
+        expect(m.controlsFromCandidate(all[3]!, '', 'panic').map((c) => c.action)).toEqual(['arm_full', 'disarm']);
+    });
+    it('say what a press does and can do, and what their device reports', () => {
+        expect(['arm_full', 'arm_perimeter', 'disarm', 'panic', 'x'].map((a) => m.controlActionLabel(a, t))).toEqual(['Full protection', 'Perimeter', 'Disarm', 'Panic', 'x']);
+        expect(m.controlActions('HmIP-RF/000K:1/PRESS_SHORT')).toEqual(['arm_full', 'arm_perimeter', 'disarm', 'panic']);
+        expect(m.controlActions('HmIP-RF/000P:1/PRESS_LOCK')).toEqual(['arm_full', 'arm_perimeter']);
+        expect(m.controlActions('HmIP-RF/000P:2/PRESS_UNLOCK')).toEqual(['disarm']);
+        expect(m.controlState(control(), t)).toEqual({text: 'ready', look: 'quiet'});
+        expect(m.controlState(control({tamper: true}), t)).toEqual({text: 'tamper', look: 'trouble'});
+        expect(m.controlState(control({unreachable: true, tamper: true}), t)).toEqual({text: 'unreachable', look: 'trouble'});
+    });
+    it('are never also sensors: a key is one or the other', () => {
+        const haus = area({config: {...m.newArea(), key: 'haus', name: 'Haus', controls: [{datapoint: 'HmIP-RF/000K:1/PRESS_SHORT', name: '', action: 'disarm'}]}});
+        const garage = area({key: 'garage', name: 'Garage', config: {...m.newArea(), key: 'garage', name: 'Garage', sensors: [{datapoint: 'HmIP-RF/000K:2/PRESS_LONG', name: '', kind: 'panic', levels: [], entry_delay: false, always: false, may_be_open: false, silent: false, active: []}]}});
+        const areas = [haus, garage];
+        expect(m.controlTaken(areas, 'haus', ['HmIP-RF/000K:1/PRESS_SHORT'], t)).toBe('is a control device of this area');
+        // a control device of another area can be one here too: one key arms both
+        expect(m.controlTaken(areas, 'garage', ['HmIP-RF/000K:1/PRESS_SHORT'], t)).toBe('');
+        // the other press of a key that is a panic sensor - of whichever area
+        expect(m.controlTaken(areas, 'haus', ['HmIP-RF/000K:2/PRESS_SHORT'], t)).toBe('is a sensor of the area Garage');
+        expect(m.controlTaken(areas, 'garage', ['HmIP-RF/000P:1/PRESS_LOCK', 'HmIP-RF/000P:2/PRESS_UNLOCK'], t)).toBe('');
+        expect(m.controlTaken(areas, 'nowhere', ['HmIP-RF/000K:3/PRESS_SHORT'], t)).toBe('');
+        expect(m.sensorTakenByControl(areas, 'HmIP-RF/000K:1', t)).toBe('is a control device of the area Haus');
+        expect(m.sensorTakenByControl(areas, 'HmIP-RF/000K:2', t)).toBe('');
     });
 });
 
@@ -286,6 +364,13 @@ describe('warnings', () => {
                 sensor({datapoint: 'BidCos-RF/K:1/STATE', label: 'Keller', known: false}),
             ],
             outputs: [output({failed: 'no answer', unreachable: true}), output({channel: 'HmIP-RF/L:4', label: 'Licht', unreachable: true, low_battery: true})],
+            // the control devices: a key fob with two keys (one device), a keypad whose tamper contact is open
+            controls: [
+                control({low_battery: true, unreachable: true}),
+                control({datapoint: 'HmIP-RF/K:2/PRESS_SHORT', label: 'Schlüsselbund Unscharf', low_battery: true, unreachable: true}),
+                control({datapoint: 'HmIP-RF/P:1/PRESS_LOCK', label: 'Keypad', tamper: true}),
+                control({datapoint: 'HmIP-RF/M:4/PRESS_SHORT', label: 'Taste am Melder', unreachable: true, tamper: false}),
+            ],
         });
         const garage = area({key: 'garage', name: 'Garage', sensors: [sensor({datapoint: 'HmIP-RF/G:1/STATE', label: 'Tor', known: false}), sensor({datapoint: 'HmIP-RF/M:1/MOTION', label: 'Flur', unreachable: true})]});
         const list = m.warnings(overview([haus, garage], {bad_files: [{path: 'areas/x.yaml', error: 'line 3'}]}), t);
@@ -298,12 +383,15 @@ describe('warnings', () => {
             'unreachable|Haus|Licht is unreachable',
             'tamper|Haus|Haustür Sabotage: tamper contact open',
             'unreachable|Haus|Flur is unreachable',
+            'unreachable|Haus|Schlüsselbund is unreachable',
+            'tamper|Haus|Keypad: tamper contact open',
             // (a sensor of an interface that is down is not named again; one of another area is)
             'unknown|Garage|Tor: no value yet',
             'battery|Haus|Haustür: battery low',
             'battery|Haus|Licht: battery low',
+            'battery|Haus|Schlüsselbund: battery low',
         ]);
-        expect(m.warnings(overview([area({sensors: [sensor()], outputs: [output()]})]), t)).toEqual([]);
+        expect(m.warnings(overview([area({sensors: [sensor()], outputs: [output()], controls: [control()]})]), t)).toEqual([]);
     });
 });
 
@@ -322,6 +410,8 @@ describe('the log', () => {
         expect(text('refused', {detail: 'arm full: not ready'})).toBe('Full protection refused - not ready: Haustür, Flur');
         expect(text('refused', {detail: 'arm perimeter: armed at the other level'})).toBe('Perimeter refused: armed at the other level');
         expect(text('refused', {detail: 'arm full: something new'})).toBe('Refused: arm full: something new');
+        expect(text('refused', {detail: 'arm full: not allowed for this source'})).toBe('Full protection refused: not allowed for this source');
+        expect(text('refused', {detail: 'arm perimeter: not allowed for this source'})).toBe('Perimeter refused: not allowed for this source');
         expect(text('refused', {detail: 'disarm: not allowed for this source'})).toBe('Disarming refused: not allowed for this source');
         expect(text('refused', {detail: 'silence: not allowed for this source'})).toBe('Silencing refused: not allowed for this source');
         expect(text('refused', {detail: 'acknowledge: not allowed for this source'})).toBe('Acknowledging refused: not allowed for this source');
@@ -384,16 +474,16 @@ describe('the log', () => {
         expect(m.filterLog(list, '')).toBe(list);
     });
     it('names who gave a command', () => {
-        expect(['user:anna', 'user', 'program:Schlüsselbund', 'program', 'rpc:hm2mqtt', 'rpc', 'other:x', '', undefined].map((s) => m.sourceLabel(s, t))).toEqual([
-            'anna', 'a person on the page', 'program Schlüsselbund', 'a program', 'interface client hm2mqtt', 'an interface client', 'other:x', '', '',
+        expect(['user:anna', 'user', 'device:Schlüsselbund', 'device', 'rpc:hm2mqtt', 'rpc', 'other:x', '', undefined].map((s) => m.sourceLabel(s, t))).toEqual([
+            'anna', 'a person on the page', 'control device Schlüsselbund', 'a control device', 'interface client hm2mqtt', 'an interface client', 'other:x', '', '',
         ]);
     });
     it('exports as CSV, with cells a spreadsheet takes as text', () => {
-        const csv = m.logCsv([entry('alarm', {kind: 'intrusion', sensors: ['Haustür', 'Flur'], status: 'TRIGGERED', source: 'user:anna'}), entry('armed', {area_name: '=SUM(A1)', status: 'ARMED_FULL', source: 'program:"x"'})], t);
+        const csv = m.logCsv([entry('alarm', {kind: 'intrusion', sensors: ['Haustür', 'Flur'], status: 'TRIGGERED', source: 'user:anna'}), entry('armed', {area_name: '=SUM(A1)', status: 'ARMED_FULL', source: 'device:"x"'})], t);
         expect(csv.split('\r\n')).toEqual([
             'Time,Area,Event,By,State',
             '2026-11-28T20:00:00Z,Haus,"Alarm (Intrusion): Haustür, Flur",anna,Alarm',
-            '2026-11-28T20:00:00Z,\'=SUM(A1),Armed: Full protection,"program ""x""",Full protection',
+            '2026-11-28T20:00:00Z,\'=SUM(A1),Armed: Full protection,"control device ""x""",Full protection',
             '',
         ]);
     });
@@ -412,8 +502,9 @@ describe('refusals', () => {
         ]);
         expect(m.errorText('invalid', 'alarm_duration must be from 20s to 10min', t)).toBe('alarm_duration must be from 20s to 10min');
     });
-    it('are said at the sensor or the output they are about', () => {
-        const result = {error: 'x', problems: [{sensor: 'HmIP-RF/A:1/STATE', error: 'no such value'}, {output: 'HmIP-RF/B:3', error: 'no on-time'}]};
+    it('are said at the sensor, the output or the control device they are about', () => {
+        const result = {error: 'x', problems: [{sensor: 'HmIP-RF/A:1/STATE', error: 'no such value'}, {output: 'HmIP-RF/B:3', error: 'no on-time'}, {control: 'HmIP-RF/K:1/PRESS_LONG', error: 'not a press a control device takes'}]};
+        expect(m.problemAt(result, 'HmIP-RF/K:1/PRESS_LONG')).toBe('not a press a control device takes');
         expect(m.problemAt(result, 'HmIP-RF/A:1/STATE')).toBe('no such value');
         expect(m.problemAt(result, 'HmIP-RF/B:3')).toBe('no on-time');
         expect(m.problemAt(result, 'HmIP-RF/C:1')).toBe('');

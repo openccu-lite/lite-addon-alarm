@@ -1,3 +1,6 @@
+# This file is in the form of before the control devices (rpc_may_disarm, programs_may_bypass, no
+# controls): the daemon the tests run against reads it at its start, as it reads such a file of
+# an installation that is updated.
 name: Garage
 exit_delay:
   perimeter: 0s

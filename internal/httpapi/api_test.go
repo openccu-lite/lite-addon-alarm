@@ -62,7 +62,7 @@ func newRig(t *testing.T, change func(*Options), areas ...*model.Area) *rig {
 	}
 	r.sys = fakesys.New(r.w.Clock)
 	t.Cleanup(r.sys.Close)
-	for typ, addr := range map[string]string{"HMIP-SWDO": "000C0000000001", "HmIP-ASIR": "000C0000000002", "HMIP-PSM": "000C0000000003", "HMW-LC-Sw2-DR": "PEQ0000001", "HmIP-BDT": "000C0000000004", "HmIP-KRCA": "000C0000000005"} {
+	for typ, addr := range map[string]string{"HMIP-SWDO": "000C0000000001", "HmIP-ASIR": "000C0000000002", "HMIP-PSM": "000C0000000003", "HMW-LC-Sw2-DR": "PEQ0000001", "HmIP-BDT": "000C0000000004", "HmIP-KRCA": "000C0000000005", "HmIP-WKP": "000C0000000006", "HM-PB-2-WM55-2": "OEQ0000011"} {
 		r.sys.Add(typ, addr)
 	}
 	r.sys.Name("HmIP-RF/000C0000000001", "Kontakt Terrasse")
@@ -750,7 +750,7 @@ func TestPageAndGuide(t *testing.T) {
 func TestWire(t *testing.T) {
 	// an area goes to the page and comes back the same
 	a := harness.House()
-	a.RPCMayDisarm, a.ProgramsMayBypass, a.UnreachableIsAlarm = true, true, true
+	a.RPCMayArm, a.ControlsMayBypass, a.UnreachableIsAlarm = true, true, true
 	j := areaJSON(a)
 	data, _ := json.Marshal(j)
 	var back AreaJSON
@@ -780,8 +780,18 @@ func TestWire(t *testing.T) {
 	if p := changed(a, b); len(p.Sensors) != 1 || len(p.Outputs) != 1 || p.Sensors[0].Datapoint.String() != harness.Window || p.Outputs[0].Channel != harness.Lamp {
 		t.Fatalf("a switch: %+v", p)
 	}
-	if p := changed(nil, b); len(p.Sensors) != 9 || len(p.Outputs) != 4 {
+	if p := changed(nil, b); len(p.Sensors) != 9 || len(p.Outputs) != 4 || len(p.Controls) != 6 {
 		t.Fatalf("a new area: %+v", p)
+	}
+	// a control device: only one that is new is asked about - what its press does is not the
+	// devices' to say
+	b.Controls[0].Action, b.Controls[0].Name = model.ActionPanic, "Anders"
+	b.Controls = append(b.Controls, model.Control{Datapoint: model.Ref{Interface: "HmIP-RF", Address: "K:9", Param: "PRESS_SHORT"}, Action: model.ActionDisarm})
+	if p := changed(a, b); len(p.Controls) != 1 || p.Controls[0].Datapoint.Address != "K:9" {
+		t.Fatalf("a new control device: %+v", p.Controls)
+	}
+	if _, err := (&AreaJSON{Controls: []ControlJSON{{Datapoint: "nope", Action: "disarm"}}}).toArea("k"); err == nil || !strings.Contains(err.Error(), "control device 1") {
+		t.Fatalf("a control device without a datapoint: %v", err)
 	}
 	// log entries of several areas
 	t0 := harness.Start
@@ -796,6 +806,156 @@ func TestWire(t *testing.T) {
 	}
 	if got != "b2 a2 a1 b1 " {
 		t.Fatalf("order: %s", got)
+	}
+}
+
+// The control devices of an area through the page's API: the picker offers keys and a keypad's
+// codes, a save holds them to the system's devices, a key is never a control device and a
+// sensor at once, and the overview says when each was pressed.
+func TestControlDevices(t *testing.T) {
+	house := model.NewArea(haus, "Haus")
+	r := newRig(t, nil, house)
+	// the picker: a key's short press, a keypad's codes with what the press does
+	a := r.want(r.do("GET", "/api/v1/devices?lang=en", nil), 200, "")
+	byAddr := map[string]map[string]any{}
+	for _, d := range a.body["devices"].([]any) {
+		m := d.(map[string]any)
+		for _, c := range m["channels"].([]any) {
+			ch := c.(map[string]any)
+			byAddr[m["interface"].(string)+"/"+ch["address"].(string)] = ch
+		}
+	}
+	key := byAddr["HmIP-RF/000C0000000005:1"]
+	if c := key["controls"].([]any); len(c) != 1 || c[0].(map[string]any)["datapoint"] != "PRESS_SHORT" || c[0].(map[string]any)["action"] != nil || c[0].(map[string]any)["code"] != nil {
+		t.Fatalf("the key: %v", key)
+	}
+	if c := byAddr["BidCos-RF/OEQ0000011:2"]["controls"].([]any); len(c) != 1 || c[0].(map[string]any)["datapoint"] != "PRESS_SHORT" {
+		t.Fatalf("the classic wall button: %v", c)
+	}
+	lock, unlock := byAddr["HmIP-RF/000C0000000006:3"], byAddr["HmIP-RF/000C0000000006:4"]
+	if c := lock["controls"].([]any)[0].(map[string]any); lock["type"] != "ACCESS_TRANSCEIVER" || c["datapoint"] != "PRESS_LOCK" || c["action"] != "arm_full" || c["code"] != 2.0 || lock["sensors"] != nil || lock["output"] != nil {
+		t.Fatalf("the keypad's lock: %v", lock)
+	}
+	if c := unlock["controls"].([]any)[0].(map[string]any); c["datapoint"] != "PRESS_UNLOCK" || c["action"] != "disarm" || c["code"] != 2.0 {
+		t.Fatalf("the keypad's unlock: %v", unlock)
+	}
+	if byAddr[contact]["controls"] != nil || byAddr[siren]["controls"] != nil {
+		t.Fatal("a contact or a siren offered as a control device")
+	}
+
+	ref := func(dp string) model.Ref {
+		x, err := model.ParseRef(dp)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return x
+	}
+	// saved: a key for each action and the keypad's second code
+	const fob, pad = "HmIP-RF/000C0000000005", "HmIP-RF/000C0000000006"
+	house.Controls = []model.Control{
+		{Datapoint: ref(fob + ":1/PRESS_SHORT"), Name: "Taste Vollschutz", Action: model.ActionArmFull},
+		{Datapoint: ref(fob + ":3/PRESS_SHORT"), Action: model.ActionDisarm},
+		{Datapoint: ref(pad + ":3/PRESS_LOCK"), Name: "Keypad Anna", Action: model.ActionArmPerimeter},
+		{Datapoint: ref(pad + ":4/PRESS_UNLOCK"), Name: "Keypad Anna", Action: model.ActionDisarm},
+	}
+	r.sys.Name(fob+":1", "Schlüsselbund Taste 1")
+	r.want(r.do("PUT", "/api/v1/areas/haus", body(house)), 200, "")
+	v := r.area(haus)
+	if len(v.Controls) != 4 || len(v.Config.Controls) != 4 {
+		t.Fatalf("the control devices: %+v", v.Controls)
+	}
+	if c := v.Controls[0]; c.Label != "Taste Vollschutz" || c.Action != "arm_full" || c.SystemName != "Schlüsselbund Taste 1" || c.LastPress != nil || c.Datapoint != fob+":1/PRESS_SHORT" {
+		t.Fatalf("the key: %+v", c)
+	}
+	if c := v.Config.Controls[2]; c.Name != "Keypad Anna" || c.Action != "arm_perimeter" || c.Datapoint != pad+":3/PRESS_LOCK" {
+		t.Fatalf("the keypad's code in the file: %+v", c)
+	}
+	if got := r.commits[len(r.commits)-1]; got != "anna: Changed the area Haus areas/haus.yaml" {
+		t.Fatalf("commit: %s", got)
+	}
+	data, err := r.tree.Read(store.AreaPath(haus))
+	if err != nil || !strings.Contains(string(data), "controls:\n  - datapoint: "+fob+":1/PRESS_SHORT\n    name: Taste Vollschutz\n    action: arm_full\n") {
+		t.Fatalf("the file: %v\n%s", err, data)
+	}
+	// a press: the overview says when
+	r.w.Press(fob + ":1/PRESS_SHORT")
+	if v := r.area(haus); v.Status != "ARMING" || v.Controls[0].LastPress == nil {
+		t.Fatalf("after the press: %s %+v", v.Status, v.Controls[0])
+	}
+	r.w.Press(pad + ":4/PRESS_UNLOCK")
+	if v := r.area(haus); v.Status != "DISARMED" {
+		t.Fatalf("after the keypad's unlock: %s", v.Status)
+	}
+	// the device's battery shows on its control devices
+	r.w.Supervision(fob, engine.CondLowBattery, true)
+	if v := r.area(haus); !v.Controls[0].LowBattery || !v.Controls[1].LowBattery || v.Controls[2].LowBattery {
+		t.Fatalf("the battery: %+v", v.Controls)
+	}
+
+	// what is refused. A long press and a channel that is no key: said at the control device
+	bad := house.Clone()
+	bad.Controls = append(bad.Controls,
+		model.Control{Datapoint: ref(fob + ":2/PRESS_LONG"), Action: model.ActionPanic},
+		model.Control{Datapoint: ref(contact + "/STATE"), Action: model.ActionDisarm},
+		model.Control{Datapoint: ref("HmIP-RF/000C0000000099:1/PRESS_SHORT"), Action: model.ActionDisarm})
+	a = r.want(r.do("PUT", "/api/v1/areas/haus", body(bad)), 422, "problems")
+	p := a.body["problems"].([]any)
+	if len(p) != 3 || p[0].(map[string]any)["control"] != fob+":2/PRESS_LONG" || !strings.Contains(p[0].(map[string]any)["error"].(string), "PRESS_LONG is not a press a control device takes") ||
+		!strings.Contains(p[1].(map[string]any)["error"].(string), "STATE is no key press") || p[2].(map[string]any)["error"] != "the system has no such channel" {
+		t.Fatalf("problems: %s", a.raw)
+	}
+	// an action that is none, a control device twice
+	bad = house.Clone()
+	bad.Controls[0].Action = "open"
+	a = r.want(r.do("PUT", "/api/v1/areas/haus", body(bad)), 400, "invalid")
+	if !strings.Contains(a.raw, "is not one of arm_full, arm_perimeter, disarm, panic") {
+		t.Fatalf("an action that is none: %s", a.raw)
+	}
+	bad = house.Clone()
+	bad.Controls = append(bad.Controls, bad.Controls[1])
+	r.want(r.do("PUT", "/api/v1/areas/haus", body(bad)), 400, "invalid")
+	// a key that is a control device is no panic sensor of the same area - by neither of its presses
+	for _, param := range []string{"PRESS_LONG", "PRESS_SHORT"} {
+		bad = house.Clone()
+		bad.Sensors = []model.Sensor{{Datapoint: ref(fob + ":1/" + param), Kind: model.KindPanic}}
+		a = r.want(r.do("PUT", "/api/v1/areas/haus", body(bad)), 400, "invalid")
+		if !strings.Contains(a.raw, "a key is a control device or a sensor, not both") {
+			t.Fatalf("a key as both (%s): %s", param, a.raw)
+		}
+	}
+	// ... nor of another area
+	other := model.NewArea("garage", "Garage")
+	other.Sensors = []model.Sensor{{Datapoint: ref(fob + ":1/PRESS_LONG"), Kind: model.KindPanic}}
+	a = r.want(r.do("POST", "/api/v1/areas", body(other)), 409, "conflict")
+	if !strings.Contains(a.raw, `of the area \"haus\" is on a channel that is a sensor of the area \"garage\"`) {
+		t.Fatalf("a key as both, in two areas: %s", a.raw)
+	}
+	// the other way round: the garage has the panic key first, the house may not take it
+	other.Sensors[0].Datapoint = ref(fob + ":2/PRESS_LONG")
+	r.want(r.do("POST", "/api/v1/areas", body(other)), 200, "")
+	bad = house.Clone()
+	bad.Controls = append(bad.Controls, model.Control{Datapoint: ref(fob + ":2/PRESS_SHORT"), Action: model.ActionPanic})
+	r.want(r.do("PUT", "/api/v1/areas/haus", body(bad)), 409, "conflict")
+	// the same key as a control device of both areas is fine: one press, two areas
+	other.Sensors = nil
+	other.Controls = []model.Control{{Datapoint: ref(fob + ":1/PRESS_SHORT"), Action: model.ActionArmPerimeter}}
+	r.want(r.do("PUT", "/api/v1/areas/garage", body(other)), 200, "")
+	if v := r.area(haus); len(v.Controls) != 4 {
+		t.Fatalf("a refused save changed the area: %+v", v.Controls)
+	}
+	// reading and operating logins change no control device
+	r.level = "operate"
+	r.want(r.do("PUT", "/api/v1/areas/haus", body(house)), 403, "forbidden")
+	r.level = "administer"
+	// removed: the press does nothing any more
+	house.Controls = house.Controls[1:]
+	r.want(r.do("PUT", "/api/v1/areas/haus", body(house)), 200, "")
+	r.w.Press(fob + ":1/PRESS_SHORT")
+	if v := r.area(haus); v.Status != "DISARMED" || len(v.Controls) != 3 {
+		t.Fatalf("after the removal: %s %+v", v.Status, v.Controls)
+	}
+	if v := r.area("garage"); v.Status != "ARMED_PERIMETER" {
+		t.Fatalf("the garage's key: %s", v.Status)
 	}
 }
 

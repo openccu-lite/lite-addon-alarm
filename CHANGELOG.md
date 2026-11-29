@@ -2,8 +2,26 @@
 
 ## [Unreleased]
 
+### Changed
+
+- **One switch per area for software that speaks to the system:** "Allow arming and disarming over
+  lite-rpc" covers arming, disarming, silencing and acknowledging by programs, Node-RED, Home
+  Assistant and MQTT bridges alike. Until now such software could always arm, and a switch let it
+  disarm. An area whose switch was on keeps it on; an area whose switch was off no longer lets
+  software arm it until the switch is set. A panic alarm can still always be raised.
+- The area's file: `rpc_may_disarm` is `rpc_may_arm` now, `programs_may_bypass` is
+  `controls_may_bypass`. Files with the former names are read as before.
+
 ### Added
 
+- **Control devices:** keys of remote controls, key fobs and wall buttons (Homematic IP and classic)
+  and the codes of the keypad HmIP-WKP arm an area at full protection or perimeter, disarm it, or
+  raise a panic alarm - always, whatever the area allows software, and without a program. A new
+  place "Control devices" lists them per area with what a press does and when each was pressed
+  last; the picker offers the keys of the system's devices and each code of a keypad (its lock arms
+  at the level chosen, its unlock disarms; the keypad checks the code itself). The alarm log names
+  the key. A key is a control device or a panic sensor, never both. An area can let its control
+  devices arm anyway while sensors are open.
 - The model of an area and its file format (`areas/<key>.yaml`): sensors with their kinds and
   switches, outputs, the delays, the alarm and light durations, the switches for silent alarms,
   unreachable sensors, lite-rpc clients and programs. At most 8 areas.
@@ -43,9 +61,9 @@
 - The interface "Alarm": the alarm system is an interface of the system, and every area a device
   there (`area-<key>`, type `ALARM-AREA`) that programs, Node-RED, an MQTT bridge or Home Assistant
   read, follow and switch through the system's API. `STATE` has Home Assistant's alarm panel
-  states; `ARM`, `SILENCE`, `ACKNOWLEDGE` and `PANIC` are written. A client may always arm, never
-  over sensors that are not in order, and disarm, silence and acknowledge only where the area's
-  switch allows it; a refusal says why and is in the alarm log. The guide's chapter "Programs and
+  states; `ARM`, `SILENCE`, `ACKNOWLEDGE` and `PANIC` are written. A client arms - never over
+  sensors that are not in order -, disarms, silences and acknowledges only where the area's switch
+  allows it; a refusal says why and is in the alarm log. The guide's chapter "Programs and
   other software" has the datapoints, a key fob, a keypad, a schedule, and coming from a CCU.
 - Notifications with the addon Notify: the Areas page says whether it is installed and lists the
   datapoint rules that make messages of an area's alarm and state (the alarm with the sensor that

@@ -76,6 +76,122 @@ func TestPropose(t *testing.T) {
 	}
 }
 
+// What the page is offered as control devices: a key's short press, a keypad's codes.
+func TestProposeControl(t *testing.T) {
+	for what, want := range map[string]string{
+		"HmIP-KRCA/KEY_TRANSCEIVER":                 "PRESS_SHORT  0",
+		"HMIP-WRC2/KEY_TRANSCEIVER":                 "PRESS_SHORT  0",
+		"HM-PB-2-WM55-2/KEY":                        "PRESS_SHORT  0",
+		"HMW-LC-Sw2-DR/KEY":                         "PRESS_SHORT  0",
+		"HmIP-WKP/ACCESS_TRANSCEIVER":               "PRESS_LOCK arm_full 2",
+		"HmIP-WKP/ACCESS_TRANSCEIVER#UNLOCK":        "PRESS_UNLOCK disarm 2",
+		"HMIP-SWDO/SHUTTER_CONTACT":                 "",
+		"HmIP-WKP/MAINTENANCE":                      "",
+		"HMIP-PSM/SWITCH_VIRTUAL_RECEIVER":          "",
+		"HmIP-ASIR/2/ALARM_SWITCH_VIRTUAL_RECEIVER": "",
+	} {
+		p := strings.Split(what, "/")
+		typ, _, _ := strings.Cut(p[len(p)-1], "#")
+		var got []string
+		// (the channel's number: 3 and 4 are a keypad's second code)
+		index := 3
+		if strings.HasSuffix(what, "#UNLOCK") {
+			index = 4
+		}
+		for _, pr := range ProposeControl(typ, describe(t, what), index) {
+			got = append(got, fmt.Sprintf("%s %s %d", pr.Datapoint, pr.Action, pr.Code))
+		}
+		if strings.Join(got, "; ") != want {
+			t.Errorf("%s: %q, want %q", what, strings.Join(got, "; "), want)
+		}
+	}
+	// a keypad's codes by its channels: 1 and 2 the first, 15 and 16 the eighth
+	lock := describe(t, "HmIP-WKP/ACCESS_TRANSCEIVER")
+	for index, code := range map[int]int{1: 1, 2: 1, 3: 2, 15: 8, 16: 8} {
+		if pr := ProposeControl("ACCESS_TRANSCEIVER", lock, index); len(pr) != 1 || pr[0].Code != code {
+			t.Errorf("channel %d: %+v, want code %d", index, pr, code)
+		}
+	}
+	// a proposal is a control device the model and the check take
+	for key, set := range library {
+		q := strings.Split(key, "/")
+		typ, _, _ := strings.Cut(q[4], "#")
+		ch := channelOf(set)
+		for _, pr := range ProposeControl(typ, ch, 1) {
+			action := pr.Action
+			if action == "" {
+				action = model.ActionDisarm
+			}
+			a := model.NewArea("k", "K")
+			a.Controls = []model.Control{{Datapoint: model.Ref{Interface: q[0], Address: "X:1", Param: pr.Datapoint}, Action: action}}
+			if err := a.Check(); err != nil {
+				t.Errorf("%s: the model refuses the proposal %+v: %v", key, pr, err)
+			}
+			if err := CheckControl(&a.Controls[0], ch); err != nil {
+				t.Errorf("%s: the check refuses the proposal %+v: %v", key, pr, err)
+			}
+		}
+	}
+	if pr := ProposeControl("ACCESS_TRANSCEIVER", lock, 0); len(pr) != 0 {
+		t.Errorf("a code on the device's own channel: %+v", pr)
+	}
+	if types := ControlChannelTypes(); len(types) != 5 || types[0] != "KEY_TRANSCEIVER" || types[4] != "ACCESS_TRANSCEIVER" {
+		t.Errorf("the control channel types: %v", types)
+	}
+	// a press that can be read is a state, not a press; one that is not reported is never heard
+	for _, ch := range []Channel{
+		{"PRESS_SHORT": Param{ID: "PRESS_SHORT", Type: "BOOL", Read: true, Event: true}},
+		{"PRESS_SHORT": Param{ID: "PRESS_SHORT", Type: "ACTION", Write: true}},
+	} {
+		if got := ProposeControl("KEY", ch, 1); len(got) != 0 {
+			t.Errorf("a key that reports no presses: %+v", got)
+		}
+	}
+}
+
+func control(dp string, action model.ControlAction) *model.Control {
+	r, err := model.ParseRef(dp)
+	if err != nil {
+		panic(err)
+	}
+	return &model.Control{Datapoint: r, Action: action}
+}
+
+func TestCheckControl(t *testing.T) {
+	key := describe(t, "HmIP-KRCA/KEY_TRANSCEIVER")
+	classic := describe(t, "HM-PB-2-WM55-2/KEY")
+	lock := describe(t, "HmIP-WKP/ACCESS_TRANSCEIVER")
+	unlock := describe(t, "HmIP-WKP/ACCESS_TRANSCEIVER#UNLOCK")
+	contact := describe(t, "HMIP-SWDO/SHUTTER_CONTACT")
+	for _, c := range []struct {
+		ch   Channel
+		dp   string
+		want string
+	}{
+		{key, "HmIP-RF/K:1/PRESS_SHORT", ""},
+		{classic, "BidCos-RF/K:1/PRESS_SHORT", ""},
+		{lock, "HmIP-RF/P:1/PRESS_LOCK", ""},
+		{unlock, "HmIP-RF/P:2/PRESS_UNLOCK", ""},
+		// the long press repeats while the key is held: it is the panic sensors'
+		{key, "HmIP-RF/K:1/PRESS_LONG", "PRESS_LONG is not a press a control device takes: a key's short press (PRESS_SHORT) or a keypad's PRESS_LOCK and PRESS_UNLOCK"},
+		{classic, "BidCos-RF/K:1/PRESS_CONT", "PRESS_CONT is not a press a control device takes"},
+		{key, "HmIP-RF/K:1/PRESS", "the channel has no datapoint PRESS"},
+		// the lock channel has no unlock, and the other way round
+		{lock, "HmIP-RF/P:1/PRESS_UNLOCK", "the channel has no datapoint PRESS_UNLOCK"},
+		{contact, "HmIP-RF/C:1/STATE", "STATE is no key press that is reported: a control device is a key or a keypad's code"},
+		{lock, "HmIP-RF/P:1/ACCESS_AUTHORIZATION", "ACCESS_AUTHORIZATION is no key press that is reported"},
+		{Channel{"PRESS_SHORT": Param{ID: "PRESS_SHORT", Type: "ACTION", Write: true}}, "X/K:1/PRESS_SHORT", "PRESS_SHORT is no key press that is reported"},
+	} {
+		err := CheckControl(control(c.dp, model.ActionArmFull), c.ch)
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%s: %v", c.dp, err)
+		case c.want != "" && (err == nil || !strings.HasPrefix(err.Error(), c.want)):
+			t.Errorf("%s: %v, want %s", c.dp, err, c.want)
+		}
+	}
+}
+
 func sensor(dp string, kind model.SensorKind, active ...any) *model.Sensor {
 	r, err := model.ParseRef(dp)
 	if err != nil {

@@ -20,6 +20,7 @@ func FuzzDescription(f *testing.F) {
 		"HmIP-RF/HMIP-PSM/2.22.8/7/SWITCH_VIRTUAL_RECEIVER/VALUES", "HmIP-RF/HmIP-BDT/1.4.8/2/DIMMER_VIRTUAL_RECEIVER/VALUES",
 		"BidCos-RF/HM-Sec-SC/2.1/16/SHUTTER_CONTACT/VALUES", "HmIP-RF/HmIP-SRH/1.2.12/2/ROTARY_HANDLE_TRANSCEIVER/VALUES",
 		"HmIP-RF/HMIP-WRC2/1.18.2/2/KEY_TRANSCEIVER/VALUES", "BidCos-RF/HM-Sec-SFA-SM/1.0/12/ALARMACTUATOR/VALUES",
+		"HmIP-RF/HmIP-WKP/1.0.8/2/ACCESS_TRANSCEIVER/VALUES", "HmIP-RF/HmIP-WKP/1.0.8/2/ACCESS_TRANSCEIVER#UNLOCK/VALUES",
 	} {
 		set, ok := library[key]
 		if !ok {
@@ -89,6 +90,25 @@ func FuzzDescription(f *testing.F) {
 				if err := CheckSensor(&s, ch); err != nil {
 					t.Fatalf("a proposal the check refuses: %+v: %v", pr, err)
 				}
+			}
+		}
+		// the control devices' side: what is proposed for any description is a press the check
+		// takes, and the check takes any datapoint without a panic
+		for _, typ := range ControlChannelTypes() {
+			for _, pr := range ProposeControl(typ, ch, int(pick)) {
+				c := model.Control{Datapoint: model.Ref{Interface: "A", Address: "b:1", Param: pr.Datapoint}, Action: model.ActionDisarm}
+				if err := CheckControl(&c, ch); err != nil {
+					t.Fatalf("a control device proposed that the check refuses: %+v: %v", pr, err)
+				}
+				if pr.Code < 0 || (pr.Code > 0) != (typ == "ACCESS_TRANSCEIVER") {
+					t.Fatalf("a proposal with the code %d for a %s", pr.Code, typ)
+				}
+			}
+		}
+		for id := range ch {
+			c := model.Control{Datapoint: model.Ref{Interface: "A", Address: "b:1", Param: id}, Action: model.ActionPanic}
+			if CheckControl(&c, ch) == nil && !ch[id].EventOnly() {
+				t.Fatalf("%s is taken as a control device and is no press", id)
 			}
 		}
 		for id, p := range ch {

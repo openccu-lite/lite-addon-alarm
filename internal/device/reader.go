@@ -26,6 +26,8 @@ type Source interface {
 // Sink is the engine's side of the reader.
 type Sink interface {
 	Sensor(datapoint string, value any)
+	// Control takes a press of a control device.
+	Control(datapoint string)
 	Supervision(device string, c engine.Condition, on bool)
 	Interface(name string, connected bool)
 }
@@ -45,7 +47,10 @@ type Sink interface {
 // it reports. After that the event stream brings every change.
 //
 // A datapoint without a state - a key press - is never read: each press that is reported is
-// given to the engine as active and at once as inactive, so each counts.
+// given to the engine as active and at once as inactive, so each counts. The control devices
+// of an area - keys, a keypad's codes - are such datapoints: each reported press is given to
+// the engine as a press (Control), and nothing else ever is - not the state store's own
+// reading of a key, and no press that happened while nobody listened.
 type Reader struct {
 	Lite    Source
 	Catalog *Catalog
@@ -133,8 +138,11 @@ type wanted struct {
 	// sensors in the files' order, each once; files is what the areas' files say of each
 	sensors []point
 	files   map[point][]model.Sensor
-	// channels per interface: the sensors', the outputs', and the maintenance channel of each
-	// device that has one of them
+	// controls are the control devices' datapoints, each once, with what the files say of each
+	controls     []point
+	controlFiles map[point][]model.Control
+	// channels per interface: the sensors', the outputs', the control devices', and the
+	// maintenance channel of each device that has one of them
 	channels map[string][]string
 	sig      string
 }
@@ -143,7 +151,7 @@ func (r *Reader) wants() wanted {
 	r.mu.Lock()
 	areas := r.areas
 	r.mu.Unlock()
-	w := wanted{channels: map[string][]string{}, files: map[point][]model.Sensor{}}
+	w := wanted{channels: map[string][]string{}, files: map[point][]model.Sensor{}, controlFiles: map[point][]model.Control{}}
 	seenP, seenC := map[point]bool{}, map[string]bool{}
 	channel := func(ch string) {
 		// (the model holds every channel to Interface/ADDRESS:CH)
@@ -170,8 +178,20 @@ func (r *Reader) wants() wanted {
 		for i := range a.Outputs {
 			channel(a.Outputs[i].Channel)
 		}
+		for i := range a.Controls {
+			dp := a.Controls[i].Datapoint
+			p := point{dp.Interface, dp.Address, dp.Param}
+			if len(w.controlFiles[p]) == 0 {
+				w.controls = append(w.controls, p)
+			}
+			w.controlFiles[p] = append(w.controlFiles[p], a.Controls[i])
+			channel(dp.Channel())
+		}
 	}
 	var sig []string
+	for _, p := range w.controls {
+		sig = append(sig, "control "+p.String())
+	}
 	for _, p := range w.sensors {
 		for _, s := range w.files[p] {
 			sig = append(sig, fmt.Sprintf("%s %s %v", p, s.Kind, s.Active))
@@ -193,6 +213,8 @@ type table struct {
 	up map[string]bool
 	// sensors are the sensors that have a description; a sensor without one is never given
 	sensors map[point]Param
+	// controls are the control devices whose datapoint reports presses
+	controls map[point]bool
 	// sources are the datapoints that speak of a device's conditions
 	sources map[point]source
 	// said is what each source said last
@@ -303,7 +325,7 @@ func (w wanted) interfaces() []string {
 
 // read does one whole reading; ok false when the system could not be read at all.
 func (r *Reader) read(ctx context.Context, want wanted) (*table, string, bool) {
-	t := &table{want: want, up: map[string]bool{}, sensors: map[point]Param{}, sources: map[point]source{}, said: map[point]bool{}}
+	t := &table{want: want, up: map[string]bool{}, sensors: map[point]Param{}, controls: map[point]bool{}, sources: map[point]source{}, said: map[point]bool{}}
 	running := map[string]bool{}
 	ifs, err := r.Lite.Interfaces(ctx)
 	if err != nil {
@@ -365,6 +387,22 @@ func (r *Reader) read(ctx context.Context, want wanted) (*table, string, bool) {
 			continue
 		}
 		t.sensors[p] = ch[p.param]
+	}
+	// a control device likewise: one whose datapoint reports no presses is said, and never heard
+	for _, p := range want.controls {
+		ch, described := channels[p.channel()]
+		if !t.up[p.iface] {
+			continue
+		}
+		if !described {
+			r.note("the control device %s does nothing: the system has no such channel", p)
+			continue
+		}
+		if err := CheckControl(&want.controlFiles[p][0], ch); err != nil {
+			r.note("the control device %s does nothing: %v", p, err)
+			continue
+		}
+		t.controls[p] = true
 	}
 	// 2. the values the state store has
 	filter := t.filter()
@@ -480,6 +518,9 @@ func (t *table) filter() litesource.Filter {
 	for p := range t.sources {
 		addrs[deviceOf(p.address)], keys[p.param] = true, true
 	}
+	for p := range t.controls {
+		addrs[deviceOf(p.address)], keys[p.param] = true, true
+	}
 	list := func(m map[string]bool) []string {
 		out := make([]string, 0, len(m))
 		for k := range m {
@@ -559,6 +600,13 @@ func (r *Reader) event(t *table, m litesource.Message) {
 			t.said[p] = on
 			t.tell(r.Sink, condition{p.iface + "/" + deviceOf(p.address), s.cond})
 		}
+	}
+	if t.controls[p] {
+		// only what happened counts: the store's own reading of a key is not a press
+		if m.Type == "event" && truthy(raw) {
+			r.Sink.Control(p.String())
+		}
+		return
 	}
 	d, is := t.sensors[p]
 	if !is {

@@ -11,15 +11,20 @@ import (
 
 // Problem is one thing about an area's file that the devices do not bear out.
 type Problem struct {
-	// Sensor or Output names what it is about: a sensor's datapoint or an output's channel.
-	Sensor string
-	Output string
-	Err    string
+	// Sensor, Output or Control names what it is about: a sensor's datapoint, an output's
+	// channel or a control device's datapoint.
+	Sensor  string
+	Output  string
+	Control string
+	Err     string
 }
 
 func (p Problem) Error() string {
 	if p.Output != "" {
 		return "output " + p.Output + ": " + p.Err
+	}
+	if p.Control != "" {
+		return "control device " + p.Control + ": " + p.Err
 	}
 	return "sensor " + p.Sensor + ": " + p.Err
 }
@@ -62,8 +67,8 @@ func CheckOutput(o *model.Output, ch Channel) error {
 const CheckTimeout = 20 * time.Second
 
 // CheckArea holds an area's file to the devices the system has, before it is saved: every
-// sensor's datapoint and values (CheckSensor), every output's channel (CheckOutput), and that
-// the system has the channels at all. The problems come in the file's order. err says the
+// sensor's datapoint and values (CheckSensor), every output's channel (CheckOutput), every
+// control device's datapoint (CheckControl), and that the system has the channels at all. The problems come in the file's order. err says the
 // system could not be asked - then nothing is known, and the caller decides whether to save
 // unchecked; what the file gets wrong is refused again when it matters: a sensor without a
 // description stays unknown, and a write without a time limit never leaves (Guard).
@@ -74,6 +79,9 @@ func CheckArea(ctx context.Context, cat *Catalog, a *model.Area) ([]Problem, err
 	}
 	for i := range a.Outputs {
 		channels = append(channels, a.Outputs[i].Channel)
+	}
+	for i := range a.Controls {
+		channels = append(channels, a.Controls[i].Datapoint.Channel())
 	}
 	ctx, cancel := context.WithTimeout(ctx, CheckTimeout)
 	defer cancel()
@@ -99,6 +107,15 @@ func CheckArea(ctx context.Context, cat *Catalog, a *model.Area) ([]Problem, err
 			out = append(out, Problem{Output: o.Channel, Err: gone})
 		} else if err := CheckOutput(o, ch); err != nil {
 			out = append(out, Problem{Output: o.Channel, Err: err.Error()})
+		}
+	}
+	for i := range a.Controls {
+		c := &a.Controls[i]
+		ch, ok := found[c.Datapoint.Channel()]
+		if !ok {
+			out = append(out, Problem{Control: c.Datapoint.String(), Err: gone})
+		} else if err := CheckControl(c, ch); err != nil {
+			out = append(out, Problem{Control: c.Datapoint.String(), Err: err.Error()})
 		}
 	}
 	return out, nil

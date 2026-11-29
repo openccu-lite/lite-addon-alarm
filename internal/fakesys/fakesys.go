@@ -5,7 +5,9 @@
 //
 // The descriptions (descriptions.json) are the devices' own, as the interface processes answer
 // them: taken from the paramset collection of node-red-contrib-ccu (MIT), a few device types
-// of each kind. No siren stands in the lab; what the alarm system sends a siren is proven
+// of each kind; the keypad HmIP-WKP's from pydevccu's collection (MIT). The keypad has two
+// shapes of the channel type ACCESS_TRANSCEIVER - a code's lock and its unlock - which the
+// file keeps apart by a mark after the type ("#UNLOCK") that no answer of the fake carries. No siren stands in the lab; what the alarm system sends a siren is proven
 // against these descriptions and this fake.
 package fakesys
 
@@ -59,6 +61,8 @@ var Types = map[string]Type{
 	"HmIP-SWD":  {"HmIP-RF", "1.0.2", "1", map[int]string{0: "MAINTENANCE", 1: "WATER_DETECTION_TRANSMITTER"}},
 	"HMIP-WRC2": {"HmIP-RF", "1.18.2", "2", map[int]string{0: "MAINTENANCE", 1: "KEY_TRANSCEIVER", 2: "KEY_TRANSCEIVER"}},
 	"HmIP-KRCA": {"HmIP-RF", "1.4.1", "1", map[int]string{0: "MAINTENANCE", 1: "KEY_TRANSCEIVER", 2: "KEY_TRANSCEIVER", 3: "KEY_TRANSCEIVER", 4: "KEY_TRANSCEIVER"}},
+	// the keypad: channels 1 and 2 are the first code's lock and unlock, 3 and 4 the second's
+	"HmIP-WKP": {"HmIP-RF", "1.0.8", "2", map[int]string{0: "MAINTENANCE", 1: "ACCESS_TRANSCEIVER", 2: "ACCESS_TRANSCEIVER#UNLOCK", 3: "ACCESS_TRANSCEIVER", 4: "ACCESS_TRANSCEIVER#UNLOCK"}},
 	// actuators
 	"HMIP-PSM":  {"HmIP-RF", "2.22.8", "7", map[int]string{0: "MAINTENANCE", 2: "SWITCH_TRANSMITTER", 3: "SWITCH_VIRTUAL_RECEIVER"}},
 	"HmIP-BDT":  {"HmIP-RF", "1.4.8", "2", map[int]string{0: "MAINTENANCE", 3: "DIMMER_TRANSMITTER", 4: "DIMMER_VIRTUAL_RECEIVER"}},
@@ -536,7 +540,8 @@ func (s *Server) call(iface, method string, params []any) (any, string) {
 				seen[device] = true
 				out = append(out, map[string]any{"ADDRESS": device, "TYPE": parts[1], "PARENT": "", "FIRMWARE": parts[2]})
 			}
-			out = append(out, map[string]any{"ADDRESS": c.address, "TYPE": parts[4], "PARENT": device, "PARENT_TYPE": parts[1]})
+			chType, _, _ := strings.Cut(parts[4], "#")
+			out = append(out, map[string]any{"ADDRESS": c.address, "TYPE": chType, "PARENT": device, "PARENT_TYPE": parts[1]})
 		}
 		return out, ""
 	case "listBidcosInterfaces":

@@ -19,6 +19,7 @@ test('every tab has its address: a click, a reload, back and forward', async ({p
         ['Areas', 'areas', '#/areas'],
         ['Sensors', 'sensors', '#/sensors/garage'],
         ['Outputs', 'outputs', '#/outputs/garage'],
+        ['Control devices', 'controls', '#/controls/garage'],
         ['Alarm log', 'log', '#/log'],
     ];
     for (const [name, id, want] of steps) {

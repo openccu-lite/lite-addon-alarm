@@ -11,6 +11,7 @@
 
     import AreasTab from './AreasTab.svelte';
     import ConfirmDialog from './ConfirmDialog.svelte';
+    import ControlsTab from './ControlsTab.svelte';
     import Dashboard from './Dashboard.svelte';
     import HelpLink from './HelpLink.svelte';
     import LogTab from './LogTab.svelte';
@@ -177,9 +178,9 @@
     // forward walk through them and a reload stays. A page opened without a hash keeps its clean
     // address until the first step; an address the page does not know, or an area that is not
     // there (any more), is put right in place.
-    // The sensors and the outputs are always one area's: the one the address names, else the first.
+    // The sensors, the outputs and the control devices are always one area's: the one the address names, else the first.
     const route = $derived.by<Route>(() => {
-        if (tab !== 'sensors' && tab !== 'outputs' && tab !== 'log') return {tab, item: ''};
+        if (tab !== 'sensors' && tab !== 'outputs' && tab !== 'controls' && tab !== 'log') return {tab, item: ''};
         if (!overview || overview.areas.some((a) => a.key === item)) return {tab, item};
         return {tab, item: tab === 'log' ? '' : (overview.areas[0]?.key ?? '')};
     });
@@ -210,6 +211,7 @@
         {id: 'areas', label: t('Areas'), icon: iconData('area'), href: routeHash({tab: 'areas', item: ''})},
         {id: 'sensors', label: t('Sensors'), icon: iconData('sensor'), href: routeHash({tab: 'sensors', item: ''})},
         {id: 'outputs', label: t('Outputs'), icon: iconData('siren'), href: routeHash({tab: 'outputs', item: ''})},
+        {id: 'controls', label: t('Control devices'), icon: iconData('key'), href: routeHash({tab: 'controls', item: ''})},
         {id: 'log', label: t('Alarm log'), icon: iconData('log'), href: routeHash({tab: 'log', item: ''})},
     ]);
     const alarms = $derived(openAlarms(overview));
@@ -250,7 +252,7 @@
     {#if loadError}
         <div class="alm-banner" role="alert" data-testid="load-error">{t('The page could not reach the addon: {error}', {error: loadError})}</div>
     {/if}
-    <main class="alm-page" class:alm-tablepage={tab === 'sensors' || tab === 'outputs' || tab === 'log'} data-loaded={overview ? '' : undefined} data-testid="page-{tab}">
+    <main class="alm-page" class:alm-tablepage={tab === 'sensors' || tab === 'outputs' || tab === 'controls' || tab === 'log'} data-loaded={overview ? '' : undefined} data-testid="page-{tab}">
         {#if !overview}
             <p class="alm-muted">{t('Loading…')}</p>
         {:else if tab === 'dashboard'}
@@ -261,6 +263,8 @@
             <SensorsTab {overview} {now} bind:area={() => route.item, (k) => (item = k)} {devices} {devicesError} onloaddevices={loadDevices} onsave={save} />
         {:else if tab === 'outputs'}
             <OutputsTab {overview} bind:area={() => route.item, (k) => (item = k)} {devices} {devicesError} onloaddevices={loadDevices} onsave={save} ontest={test} {busy} />
+        {:else if tab === 'controls'}
+            <ControlsTab {overview} {now} bind:area={() => route.item, (k) => (item = k)} {devices} {devicesError} onloaddevices={loadDevices} onsave={save} />
         {:else}
             <LogTab {overview} {now} bind:area={() => route.item, (k) => (item = k)} />
         {/if}

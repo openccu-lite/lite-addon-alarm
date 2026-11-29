@@ -54,6 +54,10 @@ type seen struct {
 	err           error
 	cmds          []engine.Command
 	w             *harness.World
+	// seq is the log's number before the step; blocked is what kept each level from arming at
+	// the moment a control device was pressed (after what the act did before the press).
+	seq     uint64
+	blocked map[model.Level][]engine.Blocker
 }
 
 // walk runs a history: the first byte picks the setting, every further one a move. after is
@@ -68,6 +72,15 @@ func walk(t testing.TB, history []byte, after func(s *seen) []string) {
 	for _, b := range history[1:] {
 		m := all[int(b)%len(all)]
 		s := &seen{act: m.name, area: w.Areas[0], before: w.View(haus), onBefore: w.Out.Signals(), w: w}
+		if log := w.Log(haus); len(log) > 0 {
+			s.seq = log[len(log)-1].Seq
+		}
+		s.blocked = s.before.Blockers
+		if strings.Contains(m.name, "window open") && s.before.Mode == engine.ModeDisarmed {
+			// the act opens the window, then gives the command: what blocks is asked in between
+			w.Sensor(harness.Window, true)
+			s.blocked = w.View(haus).Blockers
+		}
 		w.Out.Take()
 		s.err = m.do(w)
 		s.area = w.Areas[0]
@@ -137,13 +150,13 @@ func TestPropertyNoSirenWithoutATimeLimit(t *testing.T) {
 	}
 }
 
-// Silence always works: in every state, silence by a person or a program - and disarm, and
-// the acknowledgement of an alarm - tells every output to stop, and none is on afterwards.
+// Silence always works: in every state, silence by a person or a control device - and disarm,
+// and the acknowledgement of an alarm - tells every output to stop, and none is on afterwards.
 func silenceAlwaysWorks(s *seen) (bad []string) {
 	if !(took2(s, engine.EvSilence) || took2(s, engine.EvDisarm) || (took2(s, engine.EvAcknowledge) && s.before.Alarm != nil)) {
 		return nil
 	}
-	if strings.HasSuffix(s.act, "by rpc") && !s.area.RPCMayDisarm {
+	if strings.HasSuffix(s.act, "by rpc") && !s.area.RPCMayArm {
 		return nil
 	}
 	if s.err != nil {
@@ -252,13 +265,14 @@ func TestPropertyNeverArmedOverAnUnlistedOpenSensor(t *testing.T) {
 	}
 }
 
-// The lite-rpc interface cannot disarm without the switch - nor silence, nor acknowledge:
-// the command is refused, nothing is sent, the area and its outputs are as they were.
-func rpcCannotDisarmWithoutTheSwitch(s *seen) (bad []string) {
-	if !strings.HasSuffix(s.act, "by rpc") || s.area.RPCMayDisarm {
+// A lite-rpc client that is not allowed never changes the state: without the area's switch its
+// arm, disarm, silence and acknowledge are refused, nothing is sent, the area and its outputs
+// are as they were.
+func rpcChangesNothingWithoutTheSwitch(s *seen) (bad []string) {
+	if !plainRPC(s.act) || s.area.RPCMayArm {
 		return nil
 	}
-	if !(took2(s, engine.EvSilence) || took2(s, engine.EvDisarm) || took2(s, engine.EvAcknowledge)) {
+	if !(strings.HasPrefix(s.act, "arm ") || took2(s, engine.EvSilence) || took2(s, engine.EvDisarm) || took2(s, engine.EvAcknowledge)) {
 		return nil
 	}
 	if s.err != engine.ErrNotAllowed {
@@ -273,9 +287,91 @@ func rpcCannotDisarmWithoutTheSwitch(s *seen) (bad []string) {
 	return bad
 }
 
-func TestPropertyRPCCannotDisarmWithoutTheSwitch(t *testing.T) {
+func TestPropertyRPCChangesNothingWithoutTheSwitch(t *testing.T) {
+	hits := 0
 	for _, h := range histories(5, walks, walkLength) {
-		walk(t, h, rpcCannotDisarmWithoutTheSwitch)
+		walk(t, h, func(s *seen) []string {
+			if plainRPC(s.act) && !s.area.RPCMayArm && !strings.HasPrefix(s.act, "panic") && !strings.HasPrefix(s.act, "test") {
+				hits++
+			}
+			return rpcChangesNothingWithoutTheSwitch(s)
+		})
+	}
+	if hits < 1000 {
+		t.Fatalf("only %d commands of a client that may not: the walks do not try the rule", hits)
+	}
+}
+
+// A control device always works, whatever the area's switch for the lite-rpc interface says
+// and whatever state the area is in: its disarm disarms and stops every output; its panic is an
+// alarm in the memory; its arming is accepted whenever the area is disarmed and no sensor is in
+// the way - and with sensors in the way exactly where the area lets control devices arm anyway,
+// with those sensors bypassed. Nothing it does is refused for being a device.
+func controlAlwaysWorks(s *seen) (bad []string) {
+	if !byControl(s.act) {
+		return nil
+	}
+	v := s.after
+	log := s.w.Log(haus)
+	var mine []engine.Entry
+	for i := len(log) - 1; i >= 0 && log[i].Seq > s.seq; i-- {
+		mine = append(mine, log[i])
+	}
+	refused := ""
+	for _, e := range mine {
+		if e.Event == engine.LogRefused {
+			refused = e.Detail
+		}
+		if strings.Contains(e.Detail, "not allowed") {
+			bad = append(bad, "a control device was refused as a source: "+e.Detail)
+		}
+	}
+	switch {
+	case strings.HasPrefix(s.act, "disarm by"):
+		if refused != "" || v.Mode != engine.ModeDisarmed || v.Sounding || v.Lit {
+			bad = append(bad, "the disarm left "+brief(v))
+		}
+		if on := s.w.Out.Signals(); len(on) != 0 {
+			bad = append(bad, fmt.Sprintf("still on after the disarm: %v", on))
+		}
+	case strings.HasPrefix(s.act, "panic by"):
+		if activations(v.Alarm) != activations(s.before.Alarm)+1 {
+			bad = append(bad, "the panic is not in the alarm memory")
+		}
+	case strings.HasPrefix(s.act, "arm ") && s.before.Mode == engine.ModeDisarmed:
+		level := model.LevelFull
+		if strings.HasPrefix(s.act, "arm perimeter") {
+			level = model.LevelPerimeter
+		}
+		// what was in the way just before the press (the act may open the window first)
+		blocked := len(s.blocked[level]) > 0
+		accepted := v.Mode != engine.ModeDisarmed && v.Level == level
+		switch {
+		case !blocked && !accepted:
+			bad = append(bad, "nothing was in the way and the area is "+brief(v)+" ("+refused+")")
+		case blocked && accepted != s.area.ControlsMayBypass:
+			bad = append(bad, fmt.Sprintf("sensors were in the way, the area lets control devices arm anyway: %v, accepted: %v", s.area.ControlsMayBypass, accepted))
+		case blocked && accepted && len(v.Bypassed) != len(s.blocked[level]):
+			bad = append(bad, fmt.Sprintf("armed over %d sensors, bypassed %d", len(s.blocked[level]), len(v.Bypassed)))
+		}
+	}
+	return bad
+}
+
+func TestPropertyAControlDeviceAlwaysWorks(t *testing.T) {
+	hits := map[string]int{}
+	for _, h := range histories(8, walks, walkLength) {
+		walk(t, h, func(s *seen) []string {
+			if byControl(s.act) {
+				hits[strings.Fields(s.act)[0]]++
+			}
+			return controlAlwaysWorks(s)
+		})
+	}
+	for _, k := range []string{"arm", "disarm", "panic"} {
+		if hits[k] < 300 {
+			t.Fatalf("only %d presses of a key that %ss: the walks do not try the rule", hits[k], k)
+		}
 	}
 }
 
@@ -284,7 +380,8 @@ func everything(s *seen) (bad []string) {
 	bad = append(bad, noSirenWithoutATimeLimit(s)...)
 	bad = append(bad, silenceAlwaysWorks(s)...)
 	bad = append(bad, neverArmedOverAnUnlistedOpenSensor(s)...)
-	bad = append(bad, rpcCannotDisarmWithoutTheSwitch(s)...)
+	bad = append(bad, rpcChangesNothingWithoutTheSwitch(s)...)
+	bad = append(bad, controlAlwaysWorks(s)...)
 	v := s.after
 	now := s.w.Clock.Now()
 	if triggered := !v.AlarmUntil.IsZero() && now.Before(v.AlarmUntil); (v.Status == engine.StatusTriggered) != triggered {

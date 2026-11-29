@@ -109,6 +109,102 @@ func Propose(channelType string, ch Channel) []Proposal {
 	return out
 }
 
+// ControlProposal is a control device a channel can be, as the page offers it: the datapoint
+// that reports the press, and - for a keypad's code - what the press does by its nature.
+type ControlProposal struct {
+	Datapoint string
+	// Action is what the press does when the channel says it: a keypad's lock arms, its unlock
+	// disarms. Empty for a key, which does what the person choosing says.
+	Action model.ControlAction
+	// Code is the number of the keypad's code the channel belongs to; 0 for a key.
+	Code int
+}
+
+// controlClass is one row of the table of channels that are control devices.
+type controlClass struct {
+	types     []string
+	datapoint string
+	action    model.ControlAction
+	keypad    bool
+}
+
+// The channels that are control devices, by their type:
+//
+//   - keys of remotes, key fobs and wall buttons, HmIP's and the classic ones, and the system's
+//     own virtual keys: the short press. The long press is left to the panic sensors - it
+//     repeats while the key is held, and an arming must not depend on how long a thumb rests.
+//   - the keypad HmIP-WKP: it checks the code itself and reports "locked" or "unlocked" on a
+//     channel of the code - channels 1 and 2 are the first code's lock and unlock, 3 and 4 the
+//     second's, up to the eighth. The alarm system never sees a code.
+var controlClasses = []controlClass{
+	{types: []string{"KEY_TRANSCEIVER", "KEY", "VIRTUAL_KEY", "MULTI_MODE_INPUT_TRANSMITTER"}, datapoint: "PRESS_SHORT"},
+	{types: []string{"ACCESS_TRANSCEIVER"}, datapoint: "PRESS_LOCK", action: model.ActionArmFull, keypad: true},
+	{types: []string{"ACCESS_TRANSCEIVER"}, datapoint: "PRESS_UNLOCK", action: model.ActionDisarm, keypad: true},
+}
+
+// ControlChannelTypes lists the channel types that are control devices, in the table's order.
+func ControlChannelTypes() []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, c := range controlClasses {
+		for _, t := range c.types {
+			if !seen[t] {
+				seen[t] = true
+				out = append(out, t)
+			}
+		}
+	}
+	return out
+}
+
+// ProposeControl answers the control devices a channel of this type with this description can
+// be: none for a channel that reports no presses. index is the channel's number on its device,
+// from which a keypad's code follows.
+func ProposeControl(channelType string, ch Channel, index int) []ControlProposal {
+	var out []ControlProposal
+	for _, c := range controlClasses {
+		p, has := ch[c.datapoint]
+		if !has || !p.Event || !p.EventOnly() {
+			continue
+		}
+		match := false
+		for _, t := range c.types {
+			match = match || t == channelType
+		}
+		if !match {
+			continue
+		}
+		pr := ControlProposal{Datapoint: c.datapoint, Action: c.action}
+		if c.keypad {
+			// (channel 0 is the device's own: no code's)
+			if pr.Code = (index + 1) / 2; pr.Code < 1 {
+				continue
+			}
+		}
+		out = append(out, pr)
+	}
+	return out
+}
+
+// CheckControl holds a control device of an area's file to its channel's description: the
+// datapoint is there, is a press that is reported, and is one of the presses a control device
+// takes - a key's short press, a keypad's lock or unlock.
+func CheckControl(c *model.Control, ch Channel) error {
+	p, ok := ch[c.Datapoint.Param]
+	if !ok {
+		return fmt.Errorf("the channel has no datapoint %s", c.Datapoint.Param)
+	}
+	if !p.Event || !p.EventOnly() {
+		return fmt.Errorf("%s is no key press that is reported: a control device is a key or a keypad's code", p.ID)
+	}
+	for _, class := range controlClasses {
+		if class.datapoint == p.ID {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s is not a press a control device takes: a key's short press (PRESS_SHORT) or a keypad's PRESS_LOCK and PRESS_UNLOCK", p.ID)
+}
+
 // CheckSensor holds a sensor of an area's file to its channel's description: the datapoint is
 // there and is reported or can be read; the values named as active are ones it can have - an
 // entry of its list by name or number, true and false for a switch, numbers within its limits;

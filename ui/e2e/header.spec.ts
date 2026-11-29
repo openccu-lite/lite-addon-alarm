@@ -79,7 +79,7 @@ for (const [locale, last] of [['en-GB', 'Alarm log'], ['de-DE', 'Alarmprotokoll'
 
             // the tabs are as tall as the bar and end on its lower edge (on the hairline)
             const top = phone ? BAR : 0;
-            expect(m.tabs).toHaveLength(5);
+            expect(m.tabs).toHaveLength(6);
             for (const [i, tab] of m.tabs.entries()) {
                 near(tab.h, BAR, `the height of tab ${i}`);
                 near(tab.y, top, `the top of tab ${i}`);

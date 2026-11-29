@@ -46,7 +46,7 @@ test('an area is created with its times and switches, changed, and removed', asy
     await expect(row.getByTestId('area-status')).toHaveText('Disarmed');
     await expect(page.getByTestId('area-count')).toHaveText('3 of 8');
     const saved = (await overview()).areas.find((a) => a.key === 'buero')!.config;
-    expect(saved).toMatchObject({name: 'Büro', exit_delay: {perimeter: 0, full: 45}, entry_delay: 20, alarm_duration: 120, light_duration: 600, alarms_per_arming: 5, silent: true, unreachable_is_alarm: true, rpc_may_disarm: true, programs_may_bypass: true});
+    expect(saved).toMatchObject({name: 'Büro', exit_delay: {perimeter: 0, full: 45}, entry_delay: 20, alarm_duration: 120, light_duration: 600, alarms_per_arming: 5, silent: true, unreachable_is_alarm: true, rpc_may_arm: true, controls_may_bypass: true});
 
     // it is on the dashboard, and can be armed
     await page.goto('./');
@@ -69,7 +69,7 @@ test('an area is created with its times and switches, changed, and removed', asy
     await expect(row).toContainText('Büro oben');
     // (the state is kept across the change, and so is the key)
     await expect(row.getByTestId('area-status')).toHaveText('Perimeter');
-    expect((await overview()).areas.find((a) => a.key === 'buero')!.config).toMatchObject({name: 'Büro oben', rpc_may_disarm: false});
+    expect((await overview()).areas.find((a) => a.key === 'buero')!.config).toMatchObject({name: 'Büro oben', rpc_may_arm: false});
 
     // removed, after a question in the page's own dialog
     await api('POST', 'areas/buero/disarm');

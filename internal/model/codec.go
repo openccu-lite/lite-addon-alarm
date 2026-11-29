@@ -10,10 +10,16 @@ import (
 
 // The keys of the file, in the order the writer has them.
 var (
-	areaKeys   = []string{"name", "exit_delay", "entry_delay", "alarm_duration", "light_duration", "alarms_per_arming", "silent", "unreachable_is_alarm", "rpc_may_disarm", "programs_may_bypass", "sensors", "outputs"}
-	exitKeys   = []string{"perimeter", "full"}
-	sensorKeys = []string{"datapoint", "name", "kind", "levels", "entry_delay", "always", "may_be_open", "silent", "active"}
-	outputKeys = []string{"channel", "name", "type", "on", "not_when_silent", "confirm", "values"}
+	areaKeys = []string{"name", "exit_delay", "entry_delay", "alarm_duration", "light_duration", "alarms_per_arming", "silent", "unreachable_is_alarm", "rpc_may_arm", "controls_may_bypass", "sensors", "outputs", "controls"}
+	// formerKeys are the names two switches had before control devices existed. A file that
+	// still says them is read: rpc_may_disarm (clients might disarm, silence and acknowledge;
+	// they might always arm) as rpc_may_arm, programs_may_bypass as controls_may_bypass. The
+	// writer only knows the names of today.
+	formerKeys  = map[string]string{"rpc_may_disarm": "rpc_may_arm", "programs_may_bypass": "controls_may_bypass"}
+	exitKeys    = []string{"perimeter", "full"}
+	sensorKeys  = []string{"datapoint", "name", "kind", "levels", "entry_delay", "always", "may_be_open", "silent", "active"}
+	outputKeys  = []string{"channel", "name", "type", "on", "not_when_silent", "confirm", "values"}
+	controlKeys = []string{"datapoint", "name", "action"}
 )
 
 // EncodeArea writes an area's file: the one form of record. Every setting of the area is
@@ -31,8 +37,8 @@ func EncodeArea(a *Area) []byte {
 	e.kv(0, false, "alarms_per_arming", strconv.Itoa(a.AlarmsPerArming))
 	e.kv(0, false, "silent", strconv.FormatBool(a.Silent))
 	e.kv(0, false, "unreachable_is_alarm", strconv.FormatBool(a.UnreachableIsAlarm))
-	e.kv(0, false, "rpc_may_disarm", strconv.FormatBool(a.RPCMayDisarm))
-	e.kv(0, false, "programs_may_bypass", strconv.FormatBool(a.ProgramsMayBypass))
+	e.kv(0, false, "rpc_may_arm", strconv.FormatBool(a.RPCMayArm))
+	e.kv(0, false, "controls_may_bypass", strconv.FormatBool(a.ControlsMayBypass))
 	if len(a.Sensors) == 0 {
 		e.kv(0, false, "sensors", "[]")
 	} else {
@@ -104,6 +110,19 @@ func EncodeArea(a *Area) []byte {
 			}
 		}
 	}
+	if len(a.Controls) == 0 {
+		e.kv(0, false, "controls", "[]")
+	} else {
+		e.key(0, false, "controls")
+	}
+	for i := range a.Controls {
+		c := &a.Controls[i]
+		e.kv(4, true, "datapoint", str(c.Datapoint.String()))
+		if c.Name != "" {
+			e.kv(4, false, "name", str(c.Name))
+		}
+		e.kv(4, false, "action", string(c.Action))
+	}
 	return []byte(e.b.String())
 }
 
@@ -166,7 +185,22 @@ func DecodeArea(file, key string, data []byte) (*Area, error) {
 	for _, p := range []struct {
 		key string
 		to  *bool
-	}{{"silent", &a.Silent}, {"unreachable_is_alarm", &a.UnreachableIsAlarm}, {"rpc_may_disarm", &a.RPCMayDisarm}, {"programs_may_bypass", &a.ProgramsMayBypass}} {
+	}{{"silent", &a.Silent}, {"unreachable_is_alarm", &a.UnreachableIsAlarm}, {"rpc_may_arm", &a.RPCMayArm}, {"controls_may_bypass", &a.ControlsMayBypass}} {
+		if *p.to, err = f.boolean(p.key, false); err != nil {
+			return nil, err
+		}
+	}
+	// a file from before the control devices: its two switches under their former names
+	for _, p := range []struct {
+		key string
+		to  *bool
+	}{{"rpc_may_disarm", &a.RPCMayArm}, {"programs_may_bypass", &a.ControlsMayBypass}} {
+		if !f.has(p.key) {
+			continue
+		}
+		if f.has(formerKeys[p.key]) {
+			return nil, d.errf(f.vals[p.key], "%s is the former name of %s: the file says both", p.key, formerKeys[p.key])
+		}
 		if *p.to, err = f.boolean(p.key, false); err != nil {
 			return nil, err
 		}
@@ -198,7 +232,20 @@ func DecodeArea(file, key string, data []byte) (*Area, error) {
 		}
 		a.Outputs = append(a.Outputs, *o)
 	}
-	if err := f.done("the file", areaKeys...); err != nil {
+	if items, err = f.list("controls"); err != nil {
+		return nil, err
+	}
+	if len(items) > MaxControls {
+		return nil, d.errf(f.vals["controls"], "an area has at most %d control devices", MaxControls)
+	}
+	for _, n := range items {
+		c, err := d.control(n)
+		if err != nil {
+			return nil, err
+		}
+		a.Controls = append(a.Controls, *c)
+	}
+	if err := f.done("the file", append([]string{"rpc_may_disarm", "programs_may_bypass"}, areaKeys...)...); err != nil {
 		return nil, err
 	}
 	if err := a.Check(); err != nil {
@@ -267,6 +314,39 @@ func (d *decoder) sensor(n *yaml.Node) (*Sensor, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+func (d *decoder) control(n *yaml.Node) (*Control, error) {
+	f, err := d.mapping(n, "a control device")
+	if err != nil {
+		return nil, err
+	}
+	c := &Control{}
+	ref, err := f.str("datapoint")
+	if err != nil {
+		return nil, err
+	}
+	if !f.has("datapoint") {
+		return nil, d.errf(n, "a control device needs its datapoint")
+	}
+	if c.Datapoint, err = ParseRef(ref); err != nil {
+		return nil, d.errf(f.vals["datapoint"], "datapoint: %v", err)
+	}
+	if c.Name, err = f.str("name"); err != nil {
+		return nil, err
+	}
+	action, err := f.word("action", "arm_full", "arm_perimeter", "disarm", "panic")
+	if err != nil {
+		return nil, err
+	}
+	if !f.has("action") {
+		return nil, d.errf(n, "a control device needs its action (arm_full, arm_perimeter, disarm or panic)")
+	}
+	c.Action = ControlAction(action)
+	if err := f.done("a control device", controlKeys...); err != nil {
+		return nil, err
+	}
+	return c, nil
 }
 
 func (d *decoder) output(n *yaml.Node) (*Output, error) {

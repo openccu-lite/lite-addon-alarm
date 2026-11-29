@@ -20,6 +20,9 @@ Veröffentlichung.
 - Zwei Stufen: **Hüllschutz** (anwesend - Türen und Fenster) und **Vollschutz** (abwesend - alle
   Melder).
 - Melder: Tür, Fenster, Bewegung, Sabotage, Gefahr (Rauch, Wasser), Panik.
+- Bedienteile: Tasten von Fernbedienungen und Wandtastern und die Codes eines Keypads schalten
+  einen Bereich scharf und unscharf - immer, ohne Programm. Software, die mit dem System spricht
+  (Programme, Node-RED, Home Assistant, MQTT), nur, wo ein Schalter des Bereichs es erlaubt.
 - Signalgeber: Sirene, Licht, Schalter. Jeder wird mit einer Zeitbegrenzung eingeschaltet; eine
   Sirene lässt sich immer stummschalten.
 - Ein Neustart oder ein Stromausfall ändert nichts am Zustand eines Bereichs.
@@ -29,11 +32,11 @@ nicht läuft, und Funk lässt sich stören.
 
 ## Dokumente
 
-- [Das Handbuch](docs/de/handbuch.md): Übersicht, Bereiche, Melder, Signalgeber und Alarmprotokoll,
+- [Das Handbuch](docs/de/handbuch.md): Übersicht, Bereiche, Melder, Signalgeber, Bedienteile und Alarmprotokoll,
   wie die ?-Symbole der Seite es öffnen
 - [Das Dateiformat](docs/de/dateiformat.md)
 - [Der Zustandsautomat](docs/de/zustandsautomat.md)
-- [Die Geräte](docs/de/geraete.md): welche Melder und Signalgeber, was an sie gesendet wird,
+- [Die Geräte](docs/de/geraete.md): welche Melder, Bedienteile und Signalgeber, was an sie gesendet wird,
   Zeitbegrenzungen
 
 ## Entwicklung
@@ -55,8 +58,8 @@ Go, statische Binärdateien ohne cgo für `aarch64`, `x86_64` und `armv7l`.
 Die Tests des Zustandsautomaten: jede Kombination aus Zustand und Ereignis in jeder Einstellung, die
 etwas ändert (`internal/engine/matrix_test.go`, mit `testdata/matrix.golden` zum Nachlesen); die
 Eigenschaften "keine Sirene ohne Zeitbegrenzung", "Stummschalten geht immer", "ein Neustart setzt in
-jedem Zustand richtig fort", "nie scharf über einen ungenannten offenen Melder" und "lite-rpc schaltet
-ohne den Schalter nicht unscharf" auf Zufallsläufen; ein Stromausfall an jeder einzelnen Operation des
+jedem Zustand richtig fort", "nie scharf über einen ungenannten offenen Melder", "lite-rpc ändert
+ohne den Schalter nichts" und "ein Bedienteil funktioniert immer" auf Zufallsläufen; ein Stromausfall an jeder einzelnen Operation des
 Schreibens der Zustandsdatei; `kill -9` auf einen schreibenden Prozess; Fuzzing jedes Lesers.
 
 Die Tests der Geräteanbindung laufen gegen die Beschreibungen der Geräte selbst und ein simuliertes

@@ -111,9 +111,12 @@ const (
 	SourceNone SourceKind = iota
 	// SourceUser is a person on the addon's page, logged in to the system.
 	SourceUser
-	// SourceProgram is a program (a key fob, a keypad, a schedule).
-	SourceProgram
-	// SourceRPC is a client of the lite-rpc interface.
+	// SourceDevice is a control device of the area: a key of a remote or a wall button, a code
+	// of a keypad. It always may arm and disarm.
+	SourceDevice
+	// SourceRPC is a client of the lite-rpc interface - a program, Node-RED, Home Assistant, a
+	// bridge: the system does not say which. It arms, disarms, silences and acknowledges only
+	// where the area's switch allows it.
 	SourceRPC
 )
 
@@ -123,8 +126,8 @@ func (k SourceKind) String() string {
 		return "none"
 	case SourceUser:
 		return "user"
-	case SourceProgram:
-		return "program"
+	case SourceDevice:
+		return "device"
 	case SourceRPC:
 		return "rpc"
 	}
@@ -198,10 +201,12 @@ const (
 	EvConfig
 	// EvTest: a person tests an output from the page.
 	EvTest
+	// EvControl: a control device of the area reports a press.
+	EvControl
 )
 
 // EventKinds lists the kinds.
-var EventKinds = []EventKind{EvArm, EvDisarm, EvSilence, EvAcknowledge, EvPanic, EvSensor, EvSupervision, EvInterface, EvOutput, EvTick, EvResume, EvConfig, EvTest}
+var EventKinds = []EventKind{EvArm, EvDisarm, EvSilence, EvAcknowledge, EvPanic, EvSensor, EvSupervision, EvInterface, EvOutput, EvTick, EvResume, EvConfig, EvTest, EvControl}
 
 func (k EventKind) String() string {
 	switch k {
@@ -231,6 +236,8 @@ func (k EventKind) String() string {
 		return "config"
 	case EvTest:
 		return "test"
+	case EvControl:
+		return "control"
 	}
 	return fmt.Sprintf("event(%d)", int(k))
 }
@@ -242,7 +249,7 @@ type Event struct {
 	Source Source
 	Level  model.Level
 	Anyway bool
-	// Datapoint and Value belong to EvSensor.
+	// Datapoint and Value belong to EvSensor; Datapoint also to EvControl.
 	Datapoint string
 	Value     any
 	// Device ("Interface/ADDRESS"), Condition and On belong to EvSupervision.

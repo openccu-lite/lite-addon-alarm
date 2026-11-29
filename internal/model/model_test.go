@@ -27,7 +27,7 @@ func TestCanonicalFile(t *testing.T) {
 	if got := string(EncodeArea(a)); got != string(data) {
 		t.Fatalf("the writer differs from the file:\n%s", got)
 	}
-	if a.Key != "haus" || a.Name != "Haus" || len(a.Sensors) != 6 || len(a.Outputs) != 3 {
+	if a.Key != "haus" || a.Name != "Haus" || len(a.Sensors) != 6 || len(a.Outputs) != 3 || len(a.Controls) != 6 {
 		t.Fatalf("the area: %+v", a)
 	}
 	door := a.Sensor("HmIP-RF/0000DA498D1234:1/STATE")
@@ -50,6 +50,13 @@ func TestCanonicalFile(t *testing.T) {
 	if sw := a.Output("BidCos-RF/OEQ7654321:1"); sw.Reacts(AlarmHazard) || sw.Label() != "BidCos-RF/OEQ7654321:1" {
 		t.Fatalf("the switch: %+v", sw)
 	}
+	fob := a.Control("HmIP-RF/000B5D898B1234:1/PRESS_SHORT")
+	if fob == nil || fob.Action != ActionArmFull || fob.Label() != "Schlüsselbund Vollschutz" || a.Control("nobody") != nil {
+		t.Fatalf("the key fob: %+v", fob)
+	}
+	if k := a.Control("BidCos-RF/OEQ2345678:4/PRESS_SHORT"); k.Action != ActionPanic || k.Label() != "BidCos-RF/OEQ2345678:4/PRESS_SHORT" {
+		t.Fatalf("the panic key: %+v", k)
+	}
 	// a clone is its own
 	c := a.Clone()
 	if !reflect.DeepEqual(a, c) {
@@ -59,7 +66,8 @@ func TestCanonicalFile(t *testing.T) {
 	c.Outputs[0].Values["X"] = 1.0
 	c.Outputs[0].On[0] = AlarmHazard
 	c.Sensors[2].Active[0] = 9.0
-	if reflect.DeepEqual(a, c) || a.Outputs[0].Values["X"] != nil || a.Sensors[0].Levels[0] != LevelPerimeter {
+	c.Controls[0].Action = ActionDisarm
+	if reflect.DeepEqual(a, c) || a.Outputs[0].Values["X"] != nil || a.Sensors[0].Levels[0] != LevelPerimeter || a.Controls[0].Action != ActionArmFull {
 		t.Fatal("the clone shares with the area")
 	}
 }
@@ -74,7 +82,7 @@ func TestDefaultsAndOrder(t *testing.T) {
 		t.Fatalf("the defaults: %+v", a)
 	}
 	want := "name: Garage\nexit_delay:\n  perimeter: 0s\n  full: 30s\nentry_delay: 30s\nalarm_duration: 3min\nlight_duration: 1h\nalarms_per_arming: 3\n" +
-		"silent: false\nunreachable_is_alarm: false\nrpc_may_disarm: false\nprograms_may_bypass: false\nsensors: []\noutputs: []\n"
+		"silent: false\nunreachable_is_alarm: false\nrpc_may_arm: false\ncontrols_may_bypass: false\nsensors: []\noutputs: []\ncontrols: []\n"
 	if got := string(EncodeArea(a)); got != want {
 		t.Fatalf("the writer:\n%s", got)
 	}
@@ -87,8 +95,8 @@ light_duration: 1min
 alarms_per_arming: 10
 silent: true
 unreachable_is_alarm: true
-rpc_may_disarm: true
-programs_may_bypass: true
+rpc_may_arm: true
+controls_may_bypass: true
 sensors:
   - datapoint: A/b:1/C
     name: "- x"
@@ -114,6 +122,10 @@ outputs:
       B: 2
       A: "no"
       C: true
+controls:
+  - datapoint: A/k:1/PRESS_SHORT
+    name: "no"
+    action: disarm
 `
 	a, err = DecodeArea("f", "x", []byte(src))
 	if err != nil {
@@ -134,6 +146,48 @@ outputs:
 		if !strings.Contains(string(out), s) {
 			t.Errorf("the writer lacks %q:\n%s", s, out)
 		}
+	}
+}
+
+// A file from before the control devices: the two switches under their former names are read
+// as the ones of today - "clients may disarm" as "clients may arm and disarm", "programs may
+// arm anyway" as "control devices may arm anyway" - and the writer says the names of today.
+func TestTheFormerFormat(t *testing.T) {
+	data := read(t, "haus-before-controls.yaml")
+	a, err := DecodeArea("areas/haus.yaml", "haus", data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !a.RPCMayArm || !a.ControlsMayBypass || len(a.Controls) != 0 || len(a.Sensors) != 6 || len(a.Outputs) != 3 {
+		t.Fatalf("the area: %+v", a)
+	}
+	out := string(EncodeArea(a))
+	for _, want := range []string{"\nrpc_may_arm: true\n", "\ncontrols_may_bypass: true\n", "\ncontrols: []\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the writer lacks %q:\n%s", want, out)
+		}
+	}
+	for _, former := range []string{"rpc_may_disarm", "programs_may_bypass"} {
+		if strings.Contains(out, former) {
+			t.Errorf("the writer still says %s", former)
+		}
+	}
+	b, err := DecodeArea("areas/haus.yaml", "haus", []byte(out))
+	if err != nil || !reflect.DeepEqual(a, b) {
+		t.Fatalf("the writer's file reads as another area: %v", err)
+	}
+	// off stays off, and a file without either switch has both off
+	for _, src := range []string{"name: a\nrpc_may_disarm: false\nprograms_may_bypass: false\n", "name: a\n"} {
+		if a, err := DecodeArea("f", "a", []byte(src)); err != nil || a.RPCMayArm || a.ControlsMayBypass {
+			t.Fatalf("%q: %+v, %v", src, a, err)
+		}
+	}
+	// each of the two alone
+	if a, err := DecodeArea("f", "a", []byte("name: a\nrpc_may_disarm: true\n")); err != nil || !a.RPCMayArm || a.ControlsMayBypass {
+		t.Fatalf("rpc_may_disarm alone: %+v, %v", a, err)
+	}
+	if a, err := DecodeArea("f", "a", []byte("name: a\nprograms_may_bypass: true\n")); err != nil || a.RPCMayArm || !a.ControlsMayBypass {
+		t.Fatalf("programs_may_bypass alone: %+v, %v", a, err)
 	}
 }
 
@@ -258,6 +312,18 @@ func TestCheckSet(t *testing.T) {
 	set[0].Outputs, set[1].Outputs = []Output{out}, []Output{out}
 	if err := CheckSet(set); err == nil || !strings.Contains(err.Error(), "belongs to the area") {
 		t.Fatalf("an output in two areas: %v", err)
+	}
+	// a key may be a control device of several areas - one press arms the house and the garage -
+	// but not a control device here and a sensor there, whichever of its presses each names
+	set[1].Outputs = nil
+	key := Control{Datapoint: Ref{"A", "k:1", "PRESS_SHORT"}, Action: ActionArmFull}
+	set[0].Controls, set[1].Controls = []Control{key}, []Control{key}
+	if err := CheckSet(set); err != nil {
+		t.Fatalf("a key in two areas: %v", err)
+	}
+	set[2].Sensors = []Sensor{{Datapoint: Ref{"A", "k:1", "PRESS_LONG"}, Kind: KindPanic}}
+	if err := CheckSet(set); err == nil || !strings.Contains(err.Error(), `the control device A/k:1/PRESS_SHORT of the area "a-a" is on a channel that is a sensor of the area "a-c"`) {
+		t.Fatalf("a key that is a control device and a sensor: %v", err)
 	}
 }
 

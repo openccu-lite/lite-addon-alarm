@@ -8,8 +8,8 @@ light_duration: 1min
 alarms_per_arming: 3
 silent: false
 unreachable_is_alarm: false
-rpc_may_disarm: false
-programs_may_bypass: false
+rpc_may_arm: false
+controls_may_bypass: false
 sensors:
   - datapoint: HmIP-RF/000A0000000001:1/STATE
     name: Haustür
@@ -55,3 +55,4 @@ outputs:
     on:
       - intrusion
       - panic
+controls: []

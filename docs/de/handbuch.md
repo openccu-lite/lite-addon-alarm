@@ -4,7 +4,7 @@ Alarm ist eine Alarmanlage für openccu-lite: Bereiche, die als Ganzes scharf un
 
 ## <a id="overview"></a>Überblick
 
-Die Seite hat fünf Orte, in der Leiste an ihrer linken Seite: **Übersicht**, **Bereiche**, **Melder**, **Signalgeber** und **Alarmprotokoll**. Der Knopf oben in der Leiste klappt sie auf ihre Symbole ein; am Telefon sind die Symbole das, was zu sehen ist, und der Knopf öffnet die Leiste über der Seite. Die Listen der Melder, der Signalgeber und das Alarmprotokoll sind Tabellen: ein Klick auf eine Spaltenüberschrift sortiert danach, das Suchfeld sucht in allen Spalten. Die Adresse nennt den Ort und bei Meldern und Signalgebern den Bereich: ein Neuladen bleibt, wo es war, ein Lesezeichen öffnet die Stelle, und Zurück und Vor des Browsers gehen durch, was gezeigt wurde.
+Die Seite hat sechs Orte, in der Leiste an ihrer linken Seite: **Übersicht**, **Bereiche**, **Melder**, **Signalgeber**, **Bedienteile** und **Alarmprotokoll**. Der Knopf oben in der Leiste klappt sie auf ihre Symbole ein; am Telefon sind die Symbole das, was zu sehen ist, und der Knopf öffnet die Leiste über der Seite. Die Listen der Melder, der Signalgeber und das Alarmprotokoll sind Tabellen: ein Klick auf eine Spaltenüberschrift sortiert danach, das Suchfeld sucht in allen Spalten. Die Adresse nennt den Ort und bei Meldern und Signalgebern den Bereich: ein Neuladen bleibt, wo es war, ein Lesezeichen öffnet die Stelle, und Zurück und Vor des Browsers gehen durch, was gezeigt wurde.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/dashboard-dark.png"><img alt="Die Übersicht mit zwei Bereichen" src="../screenshots/de/dashboard.png"></picture>
 
@@ -75,7 +75,7 @@ Die Seite liegt hinter der Anmeldung des Systems, und was Sie dürfen, folgt Ihr
 | --- | --- |
 | Lesen | sieht alles, ändert nichts: die Übersicht ist eine Ansicht |
 | Bedienen, Konfigurieren | schaltet scharf und unscharf, schaltet stumm und bestätigt |
-| Administrieren | ändert außerdem Bereiche, Melder und Signalgeber und testet Signalgeber |
+| Administrieren | ändert außerdem Bereiche, Melder, Signalgeber und Bedienteile und testet Signalgeber |
 
 ## <a id="areas"></a>Bereiche
 
@@ -98,8 +98,8 @@ Ein Bereich ist ein Teil des Hauses, der als Ganzes scharf und unscharf geschalt
 
 - **Stiller Alarm:** Einbruch-, Sabotage- und Panikalarme bleiben ohne Ton; Lichter zeigen sich weiter, wenn ein Signalgeber es nicht anders sagt. Gefahrenalarme (Rauch, Wasser) tönen immer.
 - **Nicht erreichbar zählt als Alarm:** ein überwachter Melder, der im scharfen Zustand nicht mehr erreichbar ist, löst einen Sabotagealarm aus. Ohne den Schalter ist es ein Hinweis und ein Eintrag im Protokoll.
-- **Clients der Schnittstelle des Systems dürfen unscharf schalten:** Software, die mit dem System spricht (Node-RED, Home Assistant, eine MQTT-Brücke), darf immer scharf schalten; mit diesem Schalter darf sie auch unscharf schalten, stummschalten und bestätigen.
-- **Programme dürfen trotzdem scharf schalten:** ein Programm darf scharf schalten, obwohl Melder offen sind; sie werden ausgeblendet und im Protokoll genannt.
+- **Scharf/Unscharf über lite-rpc erlauben:** Software, die mit dem System spricht – Programme des Logic-Addons, Node-RED, Home Assistant, eine MQTT-Brücke –, darf diesen Bereich scharf und unscharf schalten, seine Sirene stummschalten und seinen Alarm bestätigen. Ohne den Schalter wird der Bereich solcher Software nur gezeigt; einen Panikalarm kann sie trotzdem auslösen. Siehe [Programme und andere Software](#interface). Die [Bedienteile](#controls) des Bereichs brauchen diesen Schalter nicht: sie funktionieren immer.
+- **Bedienteile dürfen trotzdem scharf schalten:** eine Taste oder der Code eines Keypads schaltet scharf, obwohl Melder offen sind; diese Melder werden ausgeblendet und im Protokoll genannt. Ohne den Schalter wird ein solches Scharfschalten abgelehnt, und das Protokoll sagt, welche Melder im Weg waren.
 
 ## <a id="sensors"></a>Melder
 
@@ -151,6 +151,32 @@ Je Signalgeber wählen Sie die Arten von Alarm, auf die er reagiert, bei einer S
 
 **Testen** schaltet einen Signalgeber für fünf Sekunden ein, mit allem, was er kann – eine Sirene mit Ton und Licht. Es geht nur, solange der Bereich unscharf ist und kein Alarm läuft, und jeder Test ist ein Eintrag im Alarmprotokoll.
 
+## <a id="controls"></a>Bedienteile
+
+Die Tasten und Codes, die einen Bereich von der Wand und aus der Hosentasche scharf und unscharf schalten: Tasten von Fernbedienungen, Schlüsselbundfernbedienungen und Wandtastern und die Codes eines Keypads. **Bedienteil hinzufügen** listet die Tasten Ihrer Geräte mit den Namen, die sie im System haben; für jede wählen Sie, was ein Tastendruck tut:
+
+| Ein Tastendruck | Tut |
+| --- | --- |
+| Vollschutz | schaltet den Bereich im Vollschutz scharf, mit seiner Ausgangsverzögerung |
+| Hüllschutz | schaltet den Bereich im Hüllschutz scharf |
+| Unscharf | schaltet den Bereich unscharf – in jedem Zustand: während der Ausgangs- und der Eingangsverzögerung und während eines Alarms, dessen Sirenen und Lichter ausgehen |
+| Panik | löst einen Panikalarm aus, scharf oder unscharf |
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/controls-dark.png"><img alt="Die Bedienteile eines Bereichs" src="../screenshots/de/controls.png"></picture>
+
+- **Ein Bedienteil funktioniert immer.** Der Schalter des Bereichs für Software, die mit dem System spricht, betrifft es nicht: ein Bereich, den keine Software scharf schalten darf, wird von seinen Tasten trotzdem scharf und unscharf geschaltet.
+- **Es zählt der kurze Tastendruck.** Ein langer Tastendruck wiederholt sich, solange die Taste gehalten wird; er bleibt, was er für einen [Panikmelder](#sensor-kinds) ist.
+- **Eine Taste ist Bedienteil oder Melder, nicht beides:** eine Taste, die einen Bereich scharf schaltet, kann nicht zugleich Panikmelder sein, weder dieses Bereichs noch eines anderen – ein Tastendruck täte zwei Dinge. Eine solche Wahl wird beim Speichern abgelehnt. Dieselbe Taste kann Bedienteil mehrerer Bereiche sein: ein Tastendruck schaltet dann Haus und Garage scharf.
+- **Offene Melder:** eine Taste schaltet nicht über Melder scharf, die nicht in Ordnung sind. Das Scharfschalten wird abgelehnt, und das Alarmprotokoll nennt die Melder – es sei denn, der Schalter [Bedienteile dürfen trotzdem scharf schalten](#area-switches) des Bereichs ist an: dann werden sie ausgeblendet, wie auf der Seite. Eine Sirene mit Bestätigungstönen sagt an der Tür, ob das Scharfschalten angenommen wurde.
+- **Das Protokoll nennt die Taste:** jedes Scharf- und Unscharfschalten und jeder Alarm durch ein Bedienteil steht mit dem Namen des Bedienteils im Alarmprotokoll. Die Spalte **Letzte Betätigung** zeigt, wann jede Taste zuletzt gemeldet hat – drücken Sie eine Taste und sehen Sie hin.
+- **Was ein Bedienteil über sich selbst meldet** – eine schwache Batterie, dass es nicht erreichbar ist, einen offenen Sabotagekontakt – ist ein Hinweis und ein Eintrag im Protokoll und nie ein Alarm: eine Schlüsselbundfernbedienung verlässt das Haus mit ihrem Besitzer.
+
+Wer eine Taste hat, die unscharf schaltet, kann unscharf schalten: behalten Sie Ihre Fernbedienungen im Blick, und entfernen Sie eine verlorene hier.
+
+### <a id="keypad"></a>Ein Keypad
+
+Das Keypad HmIP-WKP prüft seine Codes selbst; die Alarmanlage sieht nie einen. Es meldet, dass mit einem Code gesperrt oder entsperrt wurde, und welcher seiner bis zu acht Codes es war. **Bedienteil hinzufügen** listet jeden Code eines Keypads; Sie wählen die Stufe, in der sein **Sperren** scharf schaltet, und sein **Entsperren** schaltet unscharf. So kann ein Code im Vollschutz scharf schalten und ein anderer im Hüllschutz, und der Code eines Gastes lässt sich wieder herausnehmen, ohne die anderen zu berühren. Die Codes selbst, und wie oft ein falscher versucht werden darf, stehen in den Geräteeinstellungen des Keypads im System.
+
 ## <a id="log"></a>Das Alarmprotokoll
 
 Jedes Scharf- und Unscharfschalten mit dem, der oder das es getan hat, jeder Alarm mit seinem Melder, ausgeblendete Melder, Stummschalten und Bestätigen, Hinweise, wie sie kommen und gehen, fehlgeschlagene Signalgeber, Tests und geänderte Einstellungen – das Neueste zuerst, nach Bereich und danach, worum es in einem Eintrag geht, und als CSV-Datei. Jeder Bereich behält seine neuesten 500 Einträge.
@@ -179,20 +205,18 @@ Ein Bereich ist das Gerät `area-<Schlüssel>` vom Typ `ALARM-AREA` (der Schlüs
 
 Was ein Schreiben darf, entscheidet die Alarmanlage, nicht der Absender:
 
-- **Scharf schalten geht immer** – aber nie über Melder, die nicht in Ordnung sind: das Schreiben wird mit den Namen der Melder abgelehnt („not ready: Fenster Küche (open)“). `READY` sagt vorher, ob es gelingt. Trotzdem scharf schalten gibt es nur auf der Seite.
-- **Unscharf schalten, Stummschalten und Bestätigen werden abgelehnt,** solange der Schalter [Clients der Schnittstelle des Systems dürfen unscharf schalten](#area-switches) des Bereichs aus ist. Das System sagt der Alarmanlage nicht, welche Software einen Aufruf gemacht hat; der Schalter gilt deshalb für alle: für ein Programm von Ihnen wie für jeden anderen Client, der einen Zugang zum System hat.
+- **Scharf schalten, Unscharf schalten, Stummschalten und Bestätigen werden abgelehnt,** solange der Schalter [Scharf/Unscharf über lite-rpc erlauben](#area-switches) des Bereichs aus ist. Das System sagt der Alarmanlage nicht, welche Software einen Aufruf gemacht hat; der Schalter gilt deshalb für alle: für ein Programm von Ihnen wie für jeden anderen Client, der einen Zugang zum System hat. Bei einem neuen Bereich ist er aus.
+- **Auch mit dem Schalter geht Scharfschalten nie über Melder, die nicht in Ordnung sind:** das Schreiben wird mit den Namen der Melder abgelehnt („not ready: Fenster Küche (open)“). `READY` sagt vorher, ob es gelingt. Trotzdem scharf schalten gibt es auf der Seite, und durch ein Bedienteil, wo der Bereich es erlaubt.
+- **Ein Panikalarm lässt sich immer auslösen.** Er kann nur einen Alarm auslösen, nie Schutz wegnehmen; und Software, die die Geräte des Systems schalten darf, könnte eine Sirene auch selbst schalten.
 - Ein abgelehntes Schreiben antwortet mit einem Fehler, der den Grund nennt, und steht im Alarmprotokoll als „Abgelehnt“. Alles, was auf diesem Weg geschieht, steht im Protokoll als getan durch „Schnittstellen-Client“.
 - Über die Schnittstelle lässt sich kein Signalgeber testen und kein Bereich ändern.
 
 Wer überhaupt lesen und schreiben darf, bestimmt das System: ein Zugang, der Geräte lesen darf, sieht die Bereiche, einer, der Geräte bedienen darf, schaltet sie.
 
-### <a id="programs"></a>Fernbedienung, Tastenfeld, Zeitplan
+### <a id="programs"></a>Fernbedienung, Keypad, Zeitplan
 
-Die Alarmanlage hat keine eigenen Fernbedienungen, Codes oder Zeitpläne: das tut ein Programm, mit dem Gerät des Bereichs.
-
-- **Eine Schlüsselbundfernbedienung oder ein Wandtaster:** ein Programm mit dem Tastendruck als Auslöser schreibt `ARM` des Bereichs – `FULL` auf der einen Taste, `DISARMED` auf der anderen. Für die zweite muss der Schalter des Bereichs für Clients an sein.
-- **Ein Tastenfeld,** das seine Codes selbst prüft und „verriegelt“ und „entriegelt“ meldet, wird genauso benutzt: seine Meldung ist der Auslöser.
-- **Ein Zeitplan:** ein Programm zu einer Uhrzeit schreibt abends `ARM` mit `PERIMETER`. Ist ein Fenster offen, wird das Schreiben abgelehnt, und der Lauf des Programms sagt es – machen Sie `READY` zur Bedingung, oder lassen Sie sich vom Programm benachrichtigen.
+- **Eine Schlüsselbundfernbedienung, ein Wandtaster, ein Keypad:** das sind [Bedienteile](#controls) des Bereichs. Sie brauchen kein Programm und keinen Schalter, und sie funktionieren, auch wenn das Logic-Addon nicht läuft.
+- **Ein Zeitplan:** die Alarmanlage hat keinen eigenen. Ein Programm zu einer Uhrzeit schreibt abends `ARM` mit `PERIMETER`; dafür muss der Schalter des Bereichs für lite-rpc an sein. Ist ein Fenster offen, wird das Schreiben abgelehnt, und der Lauf des Programms sagt es – machen Sie `READY` zur Bedingung, oder lassen Sie sich vom Programm benachrichtigen.
 - **Was sonst geschehen soll:** ein Licht, das den Zustand zeigt, eine Ansage während der Eingangsverzögerung, eine Nachricht auf Ihr Telefon – Programme mit `STATE` oder `ALARM` als Auslöser.
 
 ### <a id="notifications"></a>Benachrichtigungen

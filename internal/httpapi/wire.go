@@ -24,10 +24,18 @@ type AreaJSON struct {
 	AlarmsPerArming    int           `json:"alarms_per_arming"`
 	Silent             bool          `json:"silent"`
 	UnreachableIsAlarm bool          `json:"unreachable_is_alarm"`
-	RPCMayDisarm       bool          `json:"rpc_may_disarm"`
-	ProgramsMayBypass  bool          `json:"programs_may_bypass"`
+	RPCMayArm          bool          `json:"rpc_may_arm"`
+	ControlsMayBypass  bool          `json:"controls_may_bypass"`
 	Sensors            []SensorJSON  `json:"sensors"`
 	Outputs            []OutputJSON  `json:"outputs"`
+	Controls           []ControlJSON `json:"controls"`
+}
+
+// ControlJSON is a control device of an area's file.
+type ControlJSON struct {
+	Datapoint string `json:"datapoint"`
+	Name      string `json:"name"`
+	Action    string `json:"action"`
 }
 
 // ExitDelayJSON is the exit delay of each level, in seconds.
@@ -78,8 +86,12 @@ func areaJSON(a *model.Area) AreaJSON {
 		ExitDelay:  ExitDelayJSON{Perimeter: seconds(a.ExitDelay.Perimeter), Full: seconds(a.ExitDelay.Full)},
 		EntryDelay: seconds(a.EntryDelay), AlarmDuration: seconds(a.AlarmDuration), LightDuration: seconds(a.LightDuration),
 		AlarmsPerArming: a.AlarmsPerArming, Silent: a.Silent, UnreachableIsAlarm: a.UnreachableIsAlarm,
-		RPCMayDisarm: a.RPCMayDisarm, ProgramsMayBypass: a.ProgramsMayBypass,
-		Sensors: []SensorJSON{}, Outputs: []OutputJSON{},
+		RPCMayArm: a.RPCMayArm, ControlsMayBypass: a.ControlsMayBypass,
+		Sensors: []SensorJSON{}, Outputs: []OutputJSON{}, Controls: []ControlJSON{},
+	}
+	for i := range a.Controls {
+		c := &a.Controls[i]
+		out.Controls = append(out.Controls, ControlJSON{Datapoint: c.Datapoint.String(), Name: c.Name, Action: string(c.Action)})
 	}
 	for i := range a.Sensors {
 		s := &a.Sensors[i]
@@ -110,7 +122,7 @@ func areaJSON(a *model.Area) AreaJSON {
 // is held to the model by Area.Check afterwards; only the forms are read here.
 func (j *AreaJSON) toArea(key string) (*model.Area, error) {
 	a := &model.Area{Key: key, Name: j.Name, AlarmsPerArming: j.AlarmsPerArming, Silent: j.Silent,
-		UnreachableIsAlarm: j.UnreachableIsAlarm, RPCMayDisarm: j.RPCMayDisarm, ProgramsMayBypass: j.ProgramsMayBypass}
+		UnreachableIsAlarm: j.UnreachableIsAlarm, RPCMayArm: j.RPCMayArm, ControlsMayBypass: j.ControlsMayBypass}
 	for _, t := range []struct {
 		what string
 		s    int64
@@ -153,6 +165,13 @@ func (j *AreaJSON) toArea(key string) (*model.Area, error) {
 			}
 		}
 		a.Outputs = append(a.Outputs, m)
+	}
+	for i, c := range j.Controls {
+		ref, err := model.ParseRef(c.Datapoint)
+		if err != nil {
+			return nil, fmt.Errorf("control device %d: %v", i+1, err)
+		}
+		a.Controls = append(a.Controls, model.Control{Datapoint: ref, Name: c.Name, Action: model.ControlAction(c.Action)})
 	}
 	return a, nil
 }
@@ -223,6 +242,18 @@ type OutputView struct {
 	LowBattery  bool   `json:"low_battery"`
 }
 
+// ControlView is a control device's live state.
+type ControlView struct {
+	Datapoint   string     `json:"datapoint"`
+	Label       string     `json:"label"`
+	SystemName  string     `json:"system_name,omitempty"`
+	Action      string     `json:"action"`
+	LastPress   *time.Time `json:"last_press,omitempty"`
+	Tamper      bool       `json:"tamper"`
+	Unreachable bool       `json:"unreachable"`
+	LowBattery  bool       `json:"low_battery"`
+}
+
 // AreaView is an area as the page shows it: its live state and its file.
 type AreaView struct {
 	Key    string `json:"key"`
@@ -243,6 +274,7 @@ type AreaView struct {
 	LightUntil     *time.Time               `json:"light_until,omitempty"`
 	Sensors        []SensorView             `json:"sensors"`
 	Outputs        []OutputView             `json:"outputs"`
+	Controls       []ControlView            `json:"controls"`
 	InterfacesDown []string                 `json:"interfaces_down"`
 	StateLost      bool                     `json:"state_lost"`
 	Unsaved        string                   `json:"unsaved,omitempty"`
@@ -262,7 +294,7 @@ func areaView(v engine.View, cfg *model.Area, name func(channel string) string) 
 		Deadline: timeOrNil(v.Deadline), Delay: v.Delay.Seconds(),
 		Blockers: map[string][]BlockerJSON{}, Sounding: v.Sounding, Lit: v.Lit, Silenced: v.Silenced,
 		AlarmUntil: timeOrNil(v.AlarmUntil), LightUntil: timeOrNil(v.LightUntil),
-		Sensors: []SensorView{}, Outputs: []OutputView{}, InterfacesDown: append([]string{}, v.InterfacesDown...),
+		Sensors: []SensorView{}, Outputs: []OutputView{}, Controls: []ControlView{}, InterfacesDown: append([]string{}, v.InterfacesDown...),
 		StateLost: v.StateLost, Unsaved: v.Unsaved, Config: areaJSON(cfg),
 	}
 	for _, l := range model.Levels {
@@ -283,6 +315,11 @@ func areaView(v engine.View, cfg *model.Area, name func(channel string) string) 
 	for _, o := range v.Outputs {
 		out.Outputs = append(out.Outputs, OutputView{Channel: o.Channel, Label: o.Label, SystemName: name(o.Channel), Type: string(o.Type),
 			Acoustic: o.Acoustic, Optical: o.Optical, Testing: o.Testing, Failed: o.Failed, Unreachable: o.Unreachable, LowBattery: o.LowBattery})
+	}
+	for _, c := range v.Controls {
+		ref, _ := model.ParseRef(c.Datapoint)
+		out.Controls = append(out.Controls, ControlView{Datapoint: c.Datapoint, Label: c.Label, SystemName: name(ref.Channel()), Action: string(c.Action),
+			LastPress: timeOrNil(c.LastPress), Tamper: c.Tamper, Unreachable: c.Unreachable, LowBattery: c.LowBattery})
 	}
 	return out
 }

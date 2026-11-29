@@ -11,7 +11,9 @@ import (
 // the same again.
 func FuzzDecodeArea(f *testing.F) {
 	f.Add(read(f, "haus.yaml"))
+	f.Add(read(f, "haus-before-controls.yaml"))
 	f.Add([]byte("name: Garage\n"))
+	f.Add([]byte("name: a\nrpc_may_disarm: true\nprograms_may_bypass: true\ncontrols:\n  - datapoint: A/k:1/PRESS_SHORT\n    name: \"- k\"\n    action: arm_perimeter\n"))
 	f.Add([]byte("name: a\nsensors:\n  - datapoint: A/b:1/C\n    kind: panic\n    silent: true\n    active:\n      - \"- x\"\n      - 2\n"))
 	f.Add([]byte("name: a\noutputs:\n  - channel: A/b:1\n    type: light\n    on:\n      - hazard\n    values:\n      A: \"no\"\n"))
 	f.Add([]byte("name: &a b\n"))
@@ -34,6 +36,10 @@ func FuzzDecodeArea(f *testing.F) {
 		}
 		if again := EncodeArea(b); !bytes.Equal(out, again) {
 			t.Fatalf("the writer is not stable:\n%s\n%s", out, again)
+		}
+		// the writer says the names of today, whatever the file said
+		if bytes.Contains(out, []byte("\nrpc_may_disarm:")) || bytes.Contains(out, []byte("\nprograms_may_bypass:")) {
+			t.Fatalf("the writer says a former name:\n%s", out)
 		}
 		if err := b.Check(); err != nil {
 			t.Fatalf("an area that was read does not pass Check: %v", err)

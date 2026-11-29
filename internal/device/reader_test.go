@@ -31,6 +31,7 @@ func (r *told) add(format string, args ...any) {
 }
 
 func (r *told) Sensor(dp string, value any) { r.add("sensor %s %v", dp, value) }
+func (r *told) Control(dp string)           { r.add("control %s", dp) }
 func (r *told) Supervision(device string, c engine.Condition, on bool) {
 	r.add("device %s %s %v", device, c, on)
 }
@@ -122,6 +123,7 @@ func TestReaderStart(t *testing.T) {
 	sys.Set(harness.Tilt, 1)
 	sys.Set(harness.Smoke, 3)
 	sys.Set(harness.PanicKey, true) // the store's memory of a press long ago
+	sys.Set(harness.KeyFull, true)  // ... and of a control device's: never a press
 	sys.Set("HmIP-RF/000A0000000002:0/SABOTAGE", true)
 	sys.Set("BidCos-RF/OEQ0000007:1/ERROR", 7)
 	sys.Set("BidCos-RF/OEQ0000003:0/LOWBAT", true)
@@ -161,6 +163,11 @@ func TestReaderStart(t *testing.T) {
 		"device HmIP-RF/000B0000000004 low_battery false",
 		"device HmIP-RF/000B0000000004 tamper false",
 		"device HmIP-RF/000B0000000004 unreachable false",
+		// the control devices: the key fob's and the keypad's conditions are read like a sensor's
+		"device HmIP-RF/000E0000000001 low_battery false",
+		"device HmIP-RF/000E0000000001 unreachable false",
+		"device HmIP-RF/000F0000000001 low_battery false",
+		"device HmIP-RF/000F0000000001 unreachable false",
 		"sensor " + harness.Door + " {1 OPEN}",
 		"sensor " + harness.Window + " {0 CLOSED}",
 		"sensor " + harness.Motion + " false",
@@ -224,6 +231,14 @@ func TestReaderEvents(t *testing.T) {
 	sys.Sweep(harness.SilentKey, true)
 	sys.Report(harness.SilentKey, false)
 	sys.Report(harness.PanicKey, true)
+	// a control device: each press that is reported is a press, the store's own reading and a
+	// "false" are none; the keypad's code likewise; its tamper contact is a condition
+	sys.Report(harness.KeyFull, true)
+	sys.Sweep(harness.KeyDisarm, true)
+	sys.Report(harness.KeyDisarm, false)
+	sys.Report(harness.PadUnlock, true)
+	sys.Report(harness.KeyFull, true)
+	sys.Report("HmIP-RF/000F0000000001:0/SABOTAGE", true)
 	// the devices' conditions; a classic device says the same on two channels
 	sys.Report("HmIP-RF/000A0000000001:0/SABOTAGE", true)
 	sys.Report("BidCos-RF/OEQ0000007:1/ERROR", 7)
@@ -251,6 +266,10 @@ func TestReaderEvents(t *testing.T) {
 		"sensor " + harness.PanicKey + " false",
 		"sensor " + harness.PanicKey + " true",
 		"sensor " + harness.PanicKey + " false",
+		"control " + harness.KeyFull,
+		"control " + harness.PadUnlock,
+		"control " + harness.KeyFull,
+		"device HmIP-RF/000F0000000001 tamper true",
 		"device HmIP-RF/000A0000000001 tamper true",
 		"device BidCos-RF/OEQ0000007 tamper true",
 		"device BidCos-RF/OEQ0000007 tamper false",
@@ -462,6 +481,49 @@ func TestReaderSensorThatDoesNotFit(t *testing.T) {
 	a.Outputs = nil
 	r.reader.SetAreas([]*model.Area{a, other})
 	r.wait("sensor " + harness.Door + " {1 OPEN}")
+}
+
+// A control device whose datapoint reports no presses - a long press, a channel the system does
+// not have - does nothing: said once, and never a press. The others of the file work.
+func TestReaderControlThatDoesNotFit(t *testing.T) {
+	clk, sys := newSystem(t)
+	quiet(sys)
+	a := model.NewArea("haus", "Haus")
+	long := "HmIP-RF/000E0000000001:1/PRESS_LONG"
+	gone := "HmIP-RF/000E0000000099:1/PRESS_SHORT"
+	for _, dp := range []string{long, gone, harness.KeyDisarm} {
+		ref, _ := model.ParseRef(dp)
+		a.Controls = append(a.Controls, model.Control{Datapoint: ref, Action: model.ActionDisarm})
+	}
+	// the same key in a second area: one press, told once
+	other := model.NewArea("garage", "Garage")
+	other.Controls = a.Controls[2:]
+	r := read(t, clk, sys, a, other)
+	r.round(1)
+	for _, want := range []string{
+		"the control device " + long + " does nothing: PRESS_LONG is not a press a control device takes: a key's short press (PRESS_SHORT) or a keypad's PRESS_LOCK and PRESS_UNLOCK",
+		"the control device " + gone + " does nothing: the system has no such channel",
+	} {
+		if !r.logs.has(want) {
+			t.Errorf("the log lacks %q: %q", want, r.logs.all())
+		}
+	}
+	r.told.take()
+	sys.Report(long, true)
+	sys.Report(gone, true)
+	sys.Report(harness.KeyDisarm, true)
+	r.wait("control " + harness.KeyDisarm)
+	if got := strings.Join(r.told.all(), "\n"); strings.Contains(got, long) || strings.Contains(got, gone) || strings.Count(got, "control ") != 1 {
+		t.Fatalf("told:\n%s", got)
+	}
+	// the file is put right: the reader starts over and hears the key
+	ref, _ := model.ParseRef(harness.KeyFull)
+	a = a.Clone()
+	a.Controls = []model.Control{{Datapoint: ref, Action: model.ActionArmFull}}
+	r.reader.SetAreas([]*model.Area{a})
+	r.round(2)
+	sys.Report(harness.KeyFull, true)
+	r.wait("control " + harness.KeyFull)
 }
 
 // The reader reads what the areas' files ask for, and starts over when they change.

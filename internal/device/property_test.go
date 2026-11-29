@@ -112,7 +112,7 @@ func history(t *testing.T, seed int64) {
 		case r < 7:
 			_ = b.eng.Acknowledge("haus", harness.User)
 		case r < 8:
-			_ = b.eng.Panic("haus", harness.Program)
+			_ = b.eng.Panic("haus", harness.Device)
 		case r < 12:
 			s := sensors[rng.Intn(len(sensors))]
 			v := s.on
@@ -122,7 +122,9 @@ func history(t *testing.T, seed int64) {
 			sys.Report(s.dp, v)
 			time.Sleep(time.Millisecond)
 		case r < 13:
-			sys.Report([]string{harness.PanicKey, harness.SilentKey}[rng.Intn(2)], true)
+			// a key is pressed: a panic sensor, or one of the control devices - the key fob's four
+			// keys and the keypad's code
+			sys.Report([]string{harness.PanicKey, harness.SilentKey, harness.KeyFull, harness.KeyPerimeter, harness.KeyDisarm, harness.KeyPanic, harness.PadLock, harness.PadUnlock}[rng.Intn(8)], true)
 			time.Sleep(time.Millisecond)
 		case r < 16:
 			b.advance([]time.Duration{300 * time.Millisecond, 3 * time.Second, 31 * time.Second, 181 * time.Second, time.Hour}[rng.Intn(5)])

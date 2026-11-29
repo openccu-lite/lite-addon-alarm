@@ -22,8 +22,8 @@ light_duration: 1h
 alarms_per_arming: 3
 silent: false
 unreachable_is_alarm: false
-rpc_may_disarm: false
-programs_may_bypass: false
+rpc_may_arm: false
+controls_may_bypass: false
 sensors:
   - datapoint: HmIP-RF/0000DA498D1234:1/STATE
     name: Haustür
@@ -84,6 +84,24 @@ outputs:
     type: switch
     on:
       - intrusion
+controls:
+  - datapoint: HmIP-RF/000B5D898B1234:1/PRESS_SHORT
+    name: Schlüsselbund Vollschutz
+    action: arm_full
+  - datapoint: HmIP-RF/000B5D898B1234:2/PRESS_SHORT
+    name: Schlüsselbund Hüllschutz
+    action: arm_perimeter
+  - datapoint: HmIP-RF/000B5D898B1234:3/PRESS_SHORT
+    name: Schlüsselbund Unscharf
+    action: disarm
+  - datapoint: BidCos-RF/OEQ2345678:4/PRESS_SHORT
+    action: panic
+  - datapoint: HmIP-RF/0034DD898A1234:1/PRESS_LOCK
+    name: Keypad Code 1
+    action: arm_full
+  - datapoint: HmIP-RF/0034DD898A1234:2/PRESS_UNLOCK
+    name: Keypad Code 1
+    action: disarm
 ```
 
 ## Der Bereich
@@ -102,10 +120,19 @@ Zeichen. Er ändert sich nie; der Name darf sich ändern.
 | `alarms_per_arming` | wie oft die Signalgeber starten, je Alarmart, zwischen einem Scharfschalten und dem Unscharfschalten oder dem Bestätigen | 1 bis 10 | 3 |
 | `silent` | Stiller Alarm: Einbruch, Sabotage und Panik tönen nicht (Rauch und Wasser tönen immer) | `true`, `false` | `false` |
 | `unreachable_is_alarm` | ein Melder, der im scharfen Bereich nicht mehr erreichbar ist, ist ein Sabotagealarm und nicht nur eine Warnung | `true`, `false` | `false` |
-| `rpc_may_disarm` | Clients der lite-rpc-Schnittstelle dürfen unscharf schalten, stummschalten und bestätigen (scharf schalten dürfen sie immer) | `true`, `false` | `false` |
-| `programs_may_bypass` | ein Programm darf trotz offener Melder scharf schalten | `true`, `false` | `false` |
+| `rpc_may_arm` | Clients der lite-rpc-Schnittstelle dürfen scharf und unscharf schalten, stummschalten und bestätigen; ohne ihn sehen sie den Bereich und können einen Panikalarm auslösen, mehr nicht | `true`, `false` | `false` |
+| `controls_may_bypass` | ein Bedienteil darf trotz offener Melder scharf schalten (sie werden ausgeblendet und im Protokoll genannt) | `true`, `false` | `false` |
 | `sensors` | die Melder, höchstens 250 | eine Liste | keine |
 | `outputs` | die Signalgeber, höchstens 32 | eine Liste | keine |
+| `controls` | die Bedienteile, höchstens 64 | eine Liste | keine |
+
+Zwei der Schalter hießen anders, bevor es Bedienteile gab, und eine Datei, die sie noch so nennt,
+wird gelesen: `rpc_may_disarm` (Clients durften unscharf schalten, stummschalten und bestätigen und
+immer scharf schalten) als `rpc_may_arm`, und `programs_may_bypass` als `controls_may_bypass`. `true`
+bleibt `true`: ein Bereich, dessen Clients unscharf schalten durften, lässt sie scharf und unscharf
+schalten; einer, dessen Clients nur scharf schalten durften, lässt sie nicht mehr scharf schalten,
+bis der Schalter gesetzt ist. Eine Datei, die einen Schalter unter beiden Namen nennt, wird
+abgelehnt. Die Seite schreibt die heutigen Namen.
 
 Eine Dauer besteht aus ganzen Stunden, Minuten und Sekunden, in dieser Reihenfolge: `30s`, `5min`,
 `1h`, `1min30s`. 3 Minuten sind als Alarmdauer üblich; das ist eine Konvention, kein Gesetz.
@@ -159,14 +186,37 @@ Ein Melder ist ein Datenpunkt und die Angabe, welche seiner Werte als aktiv zäh
   "Sirene stummschalten" gestoppt.
 - Welche Kanäle was sein können und was an sie gesendet wird: [Die Geräte](geraete.md).
 
+## Bedienteile
+
+Ein Bedienteil ist eine Taste – einer Fernbedienung, einer Schlüsselbundfernbedienung, eines
+Wandtasters – oder ein Code eines Keypads: ein Datenpunkt, der einen Tastendruck meldet, und was der
+Tastendruck tut.
+
+| Schlüssel | Bedeutung |
+| --- | --- |
+| `datapoint` | `Interface/ADDRESS:CHANNEL/PARAMETER`: `PRESS_SHORT` einer Taste, `PRESS_LOCK` oder `PRESS_UNLOCK` eines Keypads; einmal je Bereich. Pflicht |
+| `name` | so nennt das Alarmprotokoll das Bedienteil; ohne Namen der Datenpunkt |
+| `action` | was ein Tastendruck tut: `arm_full`, `arm_perimeter`, `disarm` oder `panic`. Pflicht |
+
+- Ein Bedienteil funktioniert immer: `rpc_may_arm` betrifft es nicht.
+- Ein Tastendruck schaltet nur mit `controls_may_bypass` über Melder scharf, die nicht in Ordnung
+  sind; ohne ihn wird das Scharfschalten abgelehnt und protokolliert.
+- Der Kanal eines Bedienteils ist kein Kanal eines Melders, in diesem Bereich oder einem anderen:
+  eine Taste ist Bedienteil oder Melder, nicht beides. Derselbe Datenpunkt kann Bedienteil mehrerer
+  Bereiche sein.
+- Der Code eines Keypads sind zwei Einträge: `PRESS_LOCK` seines Sperrkanals mit `arm_full` oder
+  `arm_perimeter` und `PRESS_UNLOCK` seines Entsperrkanals mit `disarm`; siehe
+  [Die Geräte](geraete.md#bedienteile).
+
 ## Was der Leser ablehnt
 
 Die Dateien sind eine strenge Teilmenge von YAML: nur Blockstil (eine leere Liste ist `[]`), keine
 Anker, Aliase oder Tags, ein Dokument, kein Schlüssel doppelt, kein Schlüssel, den das Format nicht
 kennt. Eine abgelehnte Datei - mit Name und Zeile im Log - gibt es für die Alarmanlage nicht, bis sie
-in Ordnung gebracht ist; die anderen Bereiche laufen. Dasselbe gilt für einen neunten Bereich und für
-einen Bereich, dessen Signalgeber schon ein anderer Bereich hat.
+in Ordnung gebracht ist; die anderen Bereiche laufen. Dasselbe gilt für einen neunten Bereich, für
+einen Bereich, dessen Signalgeber schon ein anderer Bereich hat, und für einen Bereich, dessen
+Bedienteil auf einem Kanal liegt, der Melder eines anderen Bereichs ist.
 
 Der Schreiber kennt nur eine Form: jede Einstellung des Bereichs, auch die Standardwerte; von einem
-Melder und einem Signalgeber nur, was von "nein" abweicht. Eine Datei lesen und wieder schreiben
+Melder, einem Signalgeber und einem Bedienteil nur, was von "nein" abweicht. Eine Datei lesen und wieder schreiben
 ändert nichts an ihr.

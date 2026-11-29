@@ -20,6 +20,8 @@ const (
 	// MaxSensors and MaxOutputs are per area.
 	MaxSensors = 250
 	MaxOutputs = 32
+	// MaxControls is how many control devices - keys, a keypad's codes - an area has at most.
+	MaxControls = 64
 	// MaxDelay is the longest exit or entry delay.
 	MaxDelay = Duration(300 * time.Second)
 	// MinAlarmDuration and MaxAlarmDuration bound the time an acoustic output sounds.
@@ -111,6 +113,20 @@ func (k SensorKind) Alarm() AlarmKind {
 // AlwaysActive says whether sensors of this kind are watched whether the area is armed or not,
 // without the file saying so: hazard and panic sensors.
 func (k SensorKind) AlwaysActive() bool { return k == KindHazard || k == KindPanic }
+
+// ControlAction says what a press of a control device does.
+type ControlAction string
+
+// The actions of a control device: arm at one of the two levels, disarm, or raise a panic alarm.
+const (
+	ActionArmFull      ControlAction = "arm_full"
+	ActionArmPerimeter ControlAction = "arm_perimeter"
+	ActionDisarm       ControlAction = "disarm"
+	ActionPanic        ControlAction = "panic"
+)
+
+// ControlActions lists the actions.
+var ControlActions = []ControlAction{ActionArmFull, ActionArmPerimeter, ActionDisarm, ActionPanic}
 
 // OutputType says what an output is.
 type OutputType string
@@ -277,13 +293,33 @@ type Area struct {
 	// UnreachableIsAlarm makes a watched sensor that becomes unreachable while the area is armed
 	// a tamper alarm; without it it is a warning and a log entry.
 	UnreachableIsAlarm bool
-	// RPCMayDisarm lets clients of the lite-rpc interface disarm, silence and acknowledge; they
-	// may always arm.
-	RPCMayDisarm bool
-	// ProgramsMayBypass lets a program arm although sensors are open (they are bypassed).
-	ProgramsMayBypass bool
+	// RPCMayArm lets clients of the lite-rpc interface arm, disarm, silence and acknowledge.
+	// Without it the interface only shows the area (and takes a panic).
+	RPCMayArm bool
+	// ControlsMayBypass lets a control device arm although sensors are open (they are bypassed
+	// and named in the log); without it its arming is refused then.
+	ControlsMayBypass bool
 	Sensors           []Sensor
 	Outputs           []Output
+	Controls          []Control
+}
+
+// Control is one control device (Bedienteil): a key of a remote or a wall button, or one code of
+// a keypad's lock or unlock - a datapoint that reports a press, and what the press does. A
+// control device always works: the area's switch for the lite-rpc interface is not about it.
+type Control struct {
+	Datapoint Ref
+	// Name is what the log calls the control device; the datapoint when empty.
+	Name   string
+	Action ControlAction
+}
+
+// Label is the control device's name, or its datapoint when it has none.
+func (c *Control) Label() string {
+	if c.Name != "" {
+		return c.Name
+	}
+	return c.Datapoint.String()
 }
 
 // Sensor is one sensor (Melder): a datapoint and which of its values count as active.
@@ -479,6 +515,16 @@ func (a *Area) Output(channel string) *Output {
 	return nil
 }
 
+// Control answers the control device of a datapoint, nil when the area has none.
+func (a *Area) Control(datapoint string) *Control {
+	for i := range a.Controls {
+		if a.Controls[i].Datapoint.String() == datapoint {
+			return &a.Controls[i]
+		}
+	}
+	return nil
+}
+
 // Clone copies the area deeply.
 func (a *Area) Clone() *Area {
 	c := *a
@@ -500,6 +546,7 @@ func (a *Area) Clone() *Area {
 		}
 		c.Outputs[i] = o
 	}
+	c.Controls = append([]Control(nil), a.Controls...)
 	return &c
 }
 
@@ -578,6 +625,33 @@ func (a *Area) Check() error {
 		seen[s.Datapoint.String()] = true
 		if err := s.check(what); err != nil {
 			return err
+		}
+	}
+	if len(a.Controls) > MaxControls {
+		return fmt.Errorf("an area has at most %d control devices", MaxControls)
+	}
+	sensorChannels := map[string]bool{}
+	for i := range a.Sensors {
+		sensorChannels[a.Sensors[i].Datapoint.Channel()] = true
+	}
+	seen = map[string]bool{}
+	for i := range a.Controls {
+		c := &a.Controls[i]
+		what := fmt.Sprintf("control device %d", i+1)
+		if _, err := ParseRef(c.Datapoint.String()); err != nil {
+			return fmt.Errorf("%s: %v", what, err)
+		}
+		what = "control device " + c.Datapoint.String()
+		if seen[c.Datapoint.String()] {
+			return fmt.Errorf("%s is there twice", what)
+		}
+		seen[c.Datapoint.String()] = true
+		if err := c.check(what); err != nil {
+			return err
+		}
+		// one press must not do two things: arm or disarm the area, and raise its panic alarm
+		if sensorChannels[c.Datapoint.Channel()] {
+			return fmt.Errorf("%s: the channel %s is a sensor of this area; a key is a control device or a sensor, not both", what, c.Datapoint.Channel())
 		}
 	}
 	seen = map[string]bool{}
@@ -664,6 +738,18 @@ func (s *Sensor) check(what string) error {
 	return nil
 }
 
+func (c *Control) check(what string) error {
+	if err := checkName(what, c.Name, false); err != nil {
+		return err
+	}
+	for _, a := range ControlActions {
+		if a == c.Action {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s: action %q is not one of arm_full, arm_perimeter, disarm, panic", what, c.Action)
+}
+
 func (o *Output) check(what string) error {
 	if err := checkName(what, o.Name, false); err != nil {
 		return err
@@ -719,7 +805,9 @@ func (o *Output) check(what string) error {
 }
 
 // CheckSet holds the areas of one system to what no single file can say: at most MaxAreas of
-// them, and no output in two areas (one area's disarm would stop the other's alarm).
+// them, no output in two areas (one area's disarm would stop the other's alarm), and no key
+// that is a control device of one area and a sensor of another (one press would arm or disarm
+// here and raise a panic alarm there). A key may be a control device of several areas.
 func CheckSet(areas []*Area) error {
 	if len(areas) > MaxAreas {
 		return fmt.Errorf("a system has at most %d areas", MaxAreas)
@@ -737,6 +825,22 @@ func CheckSet(areas []*Area) error {
 				return fmt.Errorf("the output %s belongs to the area %q and cannot also be one of %q", ch, other, a.Key)
 			}
 			owner[ch] = a.Key
+		}
+	}
+	sensorOf := map[string]string{}
+	for _, a := range areas {
+		for i := range a.Sensors {
+			if ch := a.Sensors[i].Datapoint.Channel(); sensorOf[ch] == "" {
+				sensorOf[ch] = a.Key
+			}
+		}
+	}
+	for _, a := range areas {
+		for i := range a.Controls {
+			c := &a.Controls[i]
+			if other := sensorOf[c.Datapoint.Channel()]; other != "" {
+				return fmt.Errorf("the control device %s of the area %q is on a channel that is a sensor of the area %q; a key is a control device or a sensor, not both", c.Datapoint.String(), a.Key, other)
+			}
 		}
 	}
 	return nil

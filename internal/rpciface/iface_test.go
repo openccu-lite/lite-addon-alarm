@@ -297,9 +297,16 @@ func TestWhatIsRefusedAsACall(t *testing.T) {
 	res2.Body.Close()
 }
 
-// The commands of a client enter the engine as a lite-rpc client's: it may arm, never over
-// sensors that are not in order, and disarm, silence and acknowledge only where the area's
-// switch allows it. The alarm log names it, and what was refused.
+// allowed is the fixture area with the switch that lets lite-rpc clients arm and disarm.
+func allowed() *model.Area {
+	a := harness.House()
+	a.RPCMayArm = true
+	return a
+}
+
+// The commands of a client enter the engine as a lite-rpc client's: it arms - never over
+// sensors that are not in order -, disarms, silences and acknowledges only where the area's
+// switch allows it; a panic it may always raise. The alarm log names it, and what was refused.
 func TestACommandIsALiteRPCClients(t *testing.T) {
 	r := newRig(t, Options{})
 	c := newClient(t)
@@ -309,18 +316,29 @@ func TestACommandIsALiteRPCClients(t *testing.T) {
 		t.Fatalf("the device was not announced: %v", come)
 	}
 
-	// arm at perimeter (no exit delay): by name, in any case
-	r.must("setValue", "area-haus:1", ParamArm, "perimeter")
+	// without the area's switch nothing of it: not armed, at neither level, by name or number
+	for _, level := range []any{"perimeter", "FULL", 1, 2} {
+		r.faultOf(FaultNotSupported, "not allowed for this source", "setValue", "area-haus:1", ParamArm, level)
+	}
+	if r.w.View("haus").Status != engine.StatusDisarmed {
+		t.Fatal("a refused arming armed")
+	}
+	if !has(entries(r.w, "haus"), "refused rpc:lite-rpc arm perimeter: not allowed for this source") {
+		t.Fatalf("the refusal is not in the log: %v", entries(r.w, "haus"))
+	}
+	r.drain()
+	if events, _, _ := c.take(); len(events) != 0 {
+		t.Fatalf("events after refused armings: %v", events)
+	}
+	// a person arms; the client hears of it
+	if err := r.w.Engine.Arm("haus", model.LevelPerimeter, false, harness.User); err != nil {
+		t.Fatal(err)
+	}
 	r.drain()
 	events, _, _ := c.take()
-	if value(events, ParamState) != 2 || r.w.View("haus").Status != engine.StatusArmedPerimeter {
-		t.Fatalf("armed at perimeter: %v, %v", events, r.w.View("haus").Status)
+	if value(events, ParamState) != 2 {
+		t.Fatalf("armed at perimeter: %v", events)
 	}
-	if !has(entries(r.w, "haus"), "armed rpc:lite-rpc") {
-		t.Fatalf("the log does not name the client: %v", entries(r.w, "haus"))
-	}
-	// the other level is refused (disarm first), as a fault with the engine's words
-	r.faultOf(FaultNotSupported, "disarm first", "setValue", "area-haus:1", ParamArm, 2)
 	// disarm, silence, acknowledge: not for this source unless the area says so
 	r.faultOf(FaultNotSupported, "not allowed for this source", "setValue", "area-haus:1", ParamArm, 0)
 	r.faultOf(FaultNotSupported, "not allowed for this source", "setValue", "area-haus:1", ParamSilence, true)
@@ -334,7 +352,7 @@ func TestACommandIsALiteRPCClients(t *testing.T) {
 	r.drain()
 	c.take()
 
-	// a panic alarm from the client: the alarm's datapoints follow
+	// a panic alarm from the client, switch or no switch: the alarm's datapoints follow
 	r.must("setValue", "area-haus:1", ParamPanic, true)
 	r.drain()
 	events, _, _ = c.take()
@@ -348,10 +366,8 @@ func TestACommandIsALiteRPCClients(t *testing.T) {
 		t.Fatalf("the outputs' rules: %v", r.w.Out.Violations())
 	}
 
-	// with the area's switch the same client disarms, silences and acknowledges
-	a := harness.House()
-	a.RPCMayDisarm = true
-	if err := r.w.Engine.Put(a); err != nil {
+	// with the area's switch the same client silences, disarms, acknowledges - and arms
+	if err := r.w.Engine.Put(allowed()); err != nil {
 		t.Fatal(err)
 	}
 	r.must("setValue", "area-haus:1", ParamSilence, true)
@@ -374,12 +390,24 @@ func TestACommandIsALiteRPCClients(t *testing.T) {
 	if !has(entries(r.w, "haus"), "acknowledged rpc:lite-rpc") {
 		t.Fatalf("the log: %v", entries(r.w, "haus"))
 	}
+	// arm at perimeter (no exit delay): by name, in any case
+	r.must("setValue", "area-haus:1", ParamArm, "perimeter")
+	r.drain()
+	events, _, _ = c.take()
+	if value(events, ParamState) != 2 || r.w.View("haus").Status != engine.StatusArmedPerimeter {
+		t.Fatalf("armed at perimeter: %v, %v", events, r.w.View("haus").Status)
+	}
+	if !has(entries(r.w, "haus"), "armed rpc:lite-rpc") {
+		t.Fatalf("the log does not name the client: %v", entries(r.w, "haus"))
+	}
+	// the other level is refused (disarm first), as a fault with the engine's words
+	r.faultOf(FaultNotSupported, "disarm first", "setValue", "area-haus:1", ParamArm, 2)
 }
 
 // A client never arms over a sensor that is not in order: the fault names it, the area stays
 // disarmed, and READY and OPEN_SENSORS said so before.
 func TestAClientDoesNotArmOverAnOpenSensor(t *testing.T) {
-	r := newRig(t, Options{})
+	r := newRig(t, Options{}, allowed())
 	c := newClient(t)
 	r.must("init", c.srv.URL, "client-1")
 	r.drain()
@@ -408,7 +436,7 @@ func TestAClientDoesNotArmOverAnOpenSensor(t *testing.T) {
 // The delays: STATE and DELAY say when one starts and when it ends, with its whole length and
 // not a word in between; the entry delay's end is the alarm with the sensor's name.
 func TestTheDelaysAndTheAlarmAsEvents(t *testing.T) {
-	r := newRig(t, Options{})
+	r := newRig(t, Options{}, allowed())
 	c := newClient(t)
 	r.must("init", c.srv.URL, "client-1")
 	r.drain()

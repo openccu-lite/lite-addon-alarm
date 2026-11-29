@@ -30,6 +30,8 @@ type runtime struct {
 	down map[string]bool
 	// failed holds, per output channel, why its last command failed.
 	failed map[string]string
+	// presses holds, per control device, when it was last pressed.
+	presses map[string]time.Time
 	// tests holds, per output channel, until when a test from the page keeps it on. A test is
 	// not kept across a restart: the stop every start sends ends it.
 	tests map[string]time.Time
@@ -73,6 +75,7 @@ func newMachine(cfg *model.Area, st State) *machine {
 		devices: map[string]*deviceRT{},
 		down:    map[string]bool{},
 		failed:  map[string]string{},
+		presses: map[string]time.Time{},
 	}}
 }
 
@@ -117,6 +120,8 @@ func (m *machine) apply(ev Event, now time.Time) result {
 		m.config(ev.Config)
 	case EvTest:
 		err = m.test(ev.Channel, ev.Source)
+	case EvControl:
+		err = m.control(ev.Datapoint)
 	}
 	status := m.status(m.now).String()
 	for i := range m.log {
@@ -367,25 +372,41 @@ func (m *machine) blockers(level model.Level) []Blocker {
 
 // --- the commands ---
 
-func allowed(src Source) bool {
+// known says whether a command has a source at all. A panic needs no more than that: it can
+// only raise an alarm, never take protection away.
+func known(src Source) bool {
 	switch src.Kind {
-	case SourceUser, SourceProgram, SourceRPC:
+	case SourceUser, SourceDevice, SourceRPC:
 		return true
 	case SourceNone:
 	}
 	return false
 }
 
-// mayDisarm says whether the source may take an alarm away: disarm, silence, acknowledge. A
-// person and a program always may; a client of the lite-rpc interface only where the area's
-// switch says so.
-func (m *machine) mayDisarm(src Source) bool {
+// may says whether the source may operate the area: arm, disarm, silence, acknowledge. A person
+// on the page and a control device of the area always may; a client of the lite-rpc interface
+// only where the area's switch says so.
+func (m *machine) may(src Source) bool {
 	switch src.Kind {
-	case SourceUser, SourceProgram:
+	case SourceUser, SourceDevice:
 		return true
 	case SourceRPC:
-		return m.cfg.RPCMayDisarm
+		return m.cfg.RPCMayArm
 	case SourceNone:
+	}
+	return false
+}
+
+// mayBypass says whether the source may arm anyway, over sensors that are not in order: a
+// person, who is shown them first, and a control device where the area's switch says so. A
+// client of the lite-rpc interface never may.
+func (m *machine) mayBypass(src Source) bool {
+	switch src.Kind {
+	case SourceUser:
+		return true
+	case SourceDevice:
+		return m.cfg.ControlsMayBypass
+	case SourceRPC, SourceNone:
 	}
 	return false
 }
@@ -395,12 +416,12 @@ func (m *machine) refuse(src Source, what string, sensors []string) {
 }
 
 func (m *machine) arm(level model.Level, anyway bool, src Source) error {
-	if !allowed(src) {
-		m.refuse(src, "arm: no source", nil)
-		return ErrNotAllowed
-	}
 	if level != model.LevelPerimeter && level != model.LevelFull {
 		return ErrLevel
+	}
+	if !m.may(src) {
+		m.refuse(src, "arm "+string(level)+": not allowed for this source", nil)
+		return ErrNotAllowed
 	}
 	if m.st.Mode != ModeDisarmed {
 		if m.st.Level == level {
@@ -416,8 +437,7 @@ func (m *machine) arm(level model.Level, anyway bool, src Source) error {
 		for i, b := range blockers {
 			names[i] = b.Label
 		}
-		may := src.Kind == SourceUser || (src.Kind == SourceProgram && m.cfg.ProgramsMayBypass)
-		if !anyway || !may {
+		if !anyway || !m.mayBypass(src) {
 			m.refuse(src, "arm "+string(level)+": not ready", names)
 			return &NotReadyError{Blockers: blockers, BypassRefused: anyway}
 		}
@@ -475,7 +495,7 @@ func (m *machine) becomeArmed(src Source) {
 }
 
 func (m *machine) disarm(src Source) error {
-	if !m.mayDisarm(src) {
+	if !m.may(src) {
 		m.refuse(src, "disarm: not allowed for this source", nil)
 		return ErrNotAllowed
 	}
@@ -500,7 +520,7 @@ func (m *machine) disarm(src Source) error {
 }
 
 func (m *machine) silence(src Source) error {
-	if !m.mayDisarm(src) {
+	if !m.may(src) {
 		m.refuse(src, "silence: not allowed for this source", nil)
 		return ErrNotAllowed
 	}
@@ -518,7 +538,7 @@ func (m *machine) silence(src Source) error {
 }
 
 func (m *machine) acknowledge(src Source) error {
-	if !m.mayDisarm(src) {
+	if !m.may(src) {
 		m.refuse(src, "acknowledge: not allowed for this source", nil)
 		return ErrNotAllowed
 	}
@@ -534,11 +554,35 @@ func (m *machine) acknowledge(src Source) error {
 }
 
 func (m *machine) panic(src Source) error {
-	if !allowed(src) {
+	if !known(src) {
 		m.refuse(src, "panic: no source", nil)
 		return ErrNotAllowed
 	}
 	m.trigger(model.AlarmPanic, m.cfg.Silent, "panic ("+src.String()+")", "", "")
+	return nil
+}
+
+// control takes a press of a control device: the command its entry in the area's file names,
+// given by the device - which always may. Arming over sensors that are not in order follows
+// the area's switch for control devices; the panic alarm carries the device's name like a
+// panic sensor's.
+func (m *machine) control(datapoint string) error {
+	c := m.cfg.Control(datapoint)
+	if c == nil {
+		return nil
+	}
+	m.rt.presses[datapoint] = m.now
+	src := Source{Kind: SourceDevice, Name: c.Label()}
+	switch c.Action {
+	case model.ActionArmFull:
+		return m.arm(model.LevelFull, true, src)
+	case model.ActionArmPerimeter:
+		return m.arm(model.LevelPerimeter, true, src)
+	case model.ActionDisarm:
+		return m.disarm(src)
+	case model.ActionPanic:
+		m.trigger(model.AlarmPanic, m.cfg.Silent, c.Label(), datapoint, "")
+	}
 	return nil
 }
 
@@ -724,7 +768,8 @@ func (m *machine) recheck() {
 	m.entry(LogWatched, Source{}, "", m.labels(done), "")
 }
 
-// onDevice names what the area has on a device: its sensors and its outputs.
+// onDevice names what the area has on a device: its sensors, its outputs and its control
+// devices.
 func (m *machine) onDevice(device string) (sensors []*model.Sensor, names []string) {
 	for i := range m.cfg.Sensors {
 		if s := &m.cfg.Sensors[i]; s.Datapoint.Device() == device {
@@ -735,6 +780,11 @@ func (m *machine) onDevice(device string) (sensors []*model.Sensor, names []stri
 	for i := range m.cfg.Outputs {
 		if o := &m.cfg.Outputs[i]; model.DeviceOf(o.Channel) == device {
 			names = append(names, o.Label())
+		}
+	}
+	for i := range m.cfg.Controls {
+		if c := &m.cfg.Controls[i]; c.Datapoint.Device() == device {
+			names = append(names, c.Label())
 		}
 	}
 	return sensors, names
@@ -789,6 +839,9 @@ func (m *machine) supervision(device string, c Condition, on bool) {
 	if c == CondLowBattery || (c == CondUnreachable && !m.cfg.UnreachableIsAlarm) || !m.armed() {
 		return
 	}
+	// only a watched sensor of the device makes its condition an alarm. A control device's
+	// never does - it is logged and shown: a key fob leaves the house with its owner, and a
+	// keypad that is tampered with blocks itself.
 	var hit *model.Sensor
 	for _, s := range sensors {
 		if m.watched(s) {
@@ -812,6 +865,11 @@ func (m *machine) usesInterface(name string) bool {
 	}
 	for i := range m.cfg.Outputs {
 		if model.InterfaceOf(m.cfg.Outputs[i].Channel) == name {
+			return true
+		}
+	}
+	for i := range m.cfg.Controls {
+		if m.cfg.Controls[i].Datapoint.Interface == name {
 			return true
 		}
 	}
@@ -996,6 +1054,11 @@ func (m *machine) config(cfg *model.Area) {
 	for dp := range m.rt.sensors {
 		if cfg.Sensor(dp) == nil {
 			delete(m.rt.sensors, dp)
+		}
+	}
+	for dp := range m.rt.presses {
+		if cfg.Control(dp) == nil {
+			delete(m.rt.presses, dp)
 		}
 	}
 	m.prune()

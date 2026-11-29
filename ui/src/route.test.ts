@@ -10,6 +10,7 @@ describe('the route in the address', () => {
         expect(parseRoute('#/sensors/haus')).toEqual({tab: 'sensors', item: 'haus'});
         expect(parseRoute('#/outputs/haus-und-hof?x=1')).toEqual({tab: 'outputs', item: 'haus-und-hof'});
         expect(parseRoute('#/log/garage')).toEqual({tab: 'log', item: 'garage'});
+        expect(parseRoute('#/controls/garage')).toEqual({tab: 'controls', item: 'garage'});
         // an area after a tab that shows none is not part of the route
         expect(parseRoute('#/areas/haus')).toEqual({tab: 'areas', item: ''});
         expect(parseRoute('#/dashboard/x')).toEqual({tab: 'dashboard', item: ''});

@@ -14,11 +14,12 @@ import (
 )
 
 // ProblemJSON is one thing about an area's file the devices do not bear out: at a sensor (its
-// datapoint) or at an output (its channel).
+// datapoint), at an output (its channel) or at a control device (its datapoint).
 type ProblemJSON struct {
-	Sensor string `json:"sensor,omitempty"`
-	Output string `json:"output,omitempty"`
-	Error  string `json:"error"`
+	Sensor  string `json:"sensor,omitempty"`
+	Output  string `json:"output,omitempty"`
+	Control string `json:"control,omitempty"`
+	Error   string `json:"error"`
 }
 
 func (s *server) all(with *model.Area, without string) []*model.Area {
@@ -37,13 +38,21 @@ func (s *server) all(with *model.Area, without string) []*model.Area {
 	return out
 }
 
-// changed answers what of an area's file the devices have not been asked about: the sensors and
-// outputs that are new or differ from the file that is kept (a name alone is no difference).
+// changed answers what of an area's file the devices have not been asked about: the sensors,
+// outputs and control devices that are new or differ from the file that is kept (a name alone is no difference).
 // What stood in the file before was checked when it came in; a device that left the system
 // since shows on the page as unknown or failed, and must not keep a delay from being changed.
 func changed(old, a *model.Area) *model.Area {
 	probe := a.Clone()
-	probe.Sensors, probe.Outputs = nil, nil
+	probe.Sensors, probe.Outputs, probe.Controls = nil, nil, nil
+	for i := range a.Controls {
+		n := a.Controls[i]
+		if old != nil && old.Control(n.Datapoint.String()) != nil {
+			// (what a press does is not the devices' to say)
+			continue
+		}
+		probe.Controls = append(probe.Controls, n)
+	}
 	for i := range a.Sensors {
 		n := a.Sensors[i]
 		if old != nil {
@@ -106,7 +115,7 @@ func (s *server) save(w http.ResponseWriter, r *http.Request, key string, body *
 		addonkit.WriteError(w, http.StatusConflict, "conflict", err.Error())
 		return
 	}
-	if probe := changed(old, a); len(probe.Sensors)+len(probe.Outputs) > 0 {
+	if probe := changed(old, a); len(probe.Sensors)+len(probe.Outputs)+len(probe.Controls) > 0 {
 		problems, err := s.o.Devices.Check(r.Context(), probe)
 		if err != nil {
 			addonkit.WriteError(w, http.StatusServiceUnavailable, "system-unreachable", err.Error())
@@ -115,7 +124,7 @@ func (s *server) save(w http.ResponseWriter, r *http.Request, key string, body *
 		if len(problems) > 0 {
 			list := []ProblemJSON{}
 			for _, p := range problems {
-				list = append(list, ProblemJSON{Sensor: p.Sensor, Output: p.Output, Error: p.Err})
+				list = append(list, ProblemJSON{Sensor: p.Sensor, Output: p.Output, Control: p.Control, Error: p.Err})
 			}
 			refusal(w, http.StatusUnprocessableEntity, "problems", problems[0].Error(), map[string]any{"problems": list})
 			return

@@ -37,6 +37,7 @@ type View struct {
 	Waiting  []string
 	Sensors  []SensorView
 	Outputs  []OutputView
+	Controls []ControlView
 	// InterfacesDown lists the interfaces of the area that are not connected.
 	InterfacesDown []string
 	// StateLost says the state that was kept could not be read at the start; Unsaved why the
@@ -74,6 +75,18 @@ type OutputView struct {
 	Testing bool
 	// Failed says why the last command for the output failed.
 	Failed      string
+	Unreachable bool
+	LowBattery  bool
+}
+
+// ControlView is a control device's live state.
+type ControlView struct {
+	Datapoint string
+	Label     string
+	Action    model.ControlAction
+	// LastPress is when the control device was last pressed (since the start).
+	LastPress   time.Time
+	Tamper      bool
 	Unreachable bool
 	LowBattery  bool
 }
@@ -130,6 +143,14 @@ func (m *machine) view(now time.Time) View {
 		v.Outputs = append(v.Outputs, OutputView{
 			Channel: o.Channel, Label: o.Label(), Type: o.Type, Acoustic: d.acoustic, Optical: d.optical, Testing: testing && m.st.Episode == nil,
 			Failed: m.rt.failed[o.Channel], Unreachable: m.cond(dev, CondUnreachable), LowBattery: m.cond(dev, CondLowBattery),
+		})
+	}
+	for i := range m.cfg.Controls {
+		c := &m.cfg.Controls[i]
+		dp, dev := c.Datapoint.String(), c.Datapoint.Device()
+		v.Controls = append(v.Controls, ControlView{
+			Datapoint: dp, Label: c.Label(), Action: c.Action, LastPress: m.rt.presses[dp],
+			Tamper: m.cond(dev, CondTamper), Unreachable: m.cond(dev, CondUnreachable), LowBattery: m.cond(dev, CondLowBattery),
 		})
 	}
 	for _, until := range m.rt.tests {

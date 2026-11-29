@@ -68,7 +68,7 @@ func TestOutputTest(t *testing.T) {
 // the area is disarmed and no alarm is running.
 func TestOutputTestRefused(t *testing.T) {
 	w := house(t)
-	for _, src := range []engine.Source{harness.Program, harness.RPC, {}} {
+	for _, src := range []engine.Source{harness.Device, harness.RPC, {}} {
 		if err := w.Engine.Test(haus, harness.Siren, src); !errors.Is(err, engine.ErrNotAllowed) {
 			t.Fatalf("%s: %v", src, err)
 		}

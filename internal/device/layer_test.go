@@ -264,6 +264,70 @@ func TestSensorsThroughTheDevices(t *testing.T) {
 	}
 }
 
+// The control devices through the devices: a key fob's keys and a keypad's code arm and disarm
+// the area, with the area's switch for the lite-rpc interface off; each press counts once, and
+// the store's own reading of a key is no press.
+func TestControlDevicesThroughTheDevices(t *testing.T) {
+	clk, sys := newSystem(t)
+	quiet(sys)
+	b := start(t, clk, sys, harness.House())
+	b.ready()
+	if b.areas[0].RPCMayArm {
+		t.Fatal("the fixture lets lite-rpc clients arm")
+	}
+	status := func(want engine.Status) func() bool { return func() bool { return b.view().Status == want } }
+	sys.Report(harness.KeyPerimeter, true)
+	eventually(t, "armed at perimeter by the key", status(engine.StatusArmedPerimeter))
+	// what the store reads by itself, and a key that says "false", change nothing
+	sys.Sweep(harness.KeyDisarm, true)
+	sys.Report(harness.KeyDisarm, false)
+	sys.Report(harness.PadUnlock, true)
+	eventually(t, "disarmed by the keypad's code", status(engine.StatusDisarmed))
+	if ev := b.events(); !has(ev, engine.LogArmed) || !has(ev, engine.LogDisarmed) {
+		t.Fatalf("the log: %v", ev)
+	}
+	sys.Report(harness.PadLock, true)
+	eventually(t, "arming by the keypad's code", status(engine.StatusArming))
+	b.advance(31 * time.Second)
+	eventually(t, "armed in full by the keypad's code", status(engine.StatusArmedFull))
+	// the panic key: the siren sounds - with its time limit - until the disarm key is pressed
+	sys.Report(harness.KeyPanic, true)
+	eventually(t, "the panic alarm", func() bool {
+		v := b.view()
+		return v.Alarm != nil && v.Alarm.First.Kind == model.AlarmPanic && v.Alarm.First.Sensor == "Schlüsselbund Panik"
+	})
+	b.settle()
+	if d := sys.Doing(harness.Siren); d.Acoustic == "" || d.Forever {
+		t.Fatalf("the siren after the panic key: %+v", d)
+	}
+	sys.Report(harness.KeyDisarm, true)
+	eventually(t, "disarmed by the key", status(engine.StatusDisarmed))
+	// (the siren says "disarmed" with its own tone, for three seconds)
+	b.advance(4 * time.Second)
+	if d := sys.Doing(harness.Siren); d.Acoustic != "" || d.Optical != "" {
+		t.Fatalf("the siren after the disarm key: %+v", d)
+	}
+	if u := sys.Unlimited(); len(u) != 0 {
+		t.Errorf("switched on without a time limit: %v", u)
+	}
+	// the key fob's battery and the keypad's tamper contact show, and are no alarm
+	if err := b.eng.Acknowledge("haus", harness.User); err != nil {
+		t.Fatal(err)
+	}
+	sys.Report(harness.KeyPerimeter, true)
+	eventually(t, "armed again", status(engine.StatusArmedPerimeter))
+	sys.Report("HmIP-RF/000E0000000001:0/LOW_BAT", true)
+	sys.Report("HmIP-RF/000F0000000001:0/SABOTAGE", true)
+	eventually(t, "the control devices' conditions", func() bool { c := b.view().Controls; return c[0].LowBattery && c[4].Tamper })
+	if v := b.view(); v.Alarm != nil || v.Status != engine.StatusArmedPerimeter {
+		t.Fatalf("an alarm of a control device's condition: %+v", v.Alarm)
+	}
+	// a restart of the device layer's reader reads no press that is long over
+	if v := b.view(); v.Controls[1].LastPress.IsZero() || !v.Controls[3].LastPress.Before(v.Controls[1].LastPress) {
+		t.Fatalf("when the keys were pressed: %+v", v.Controls)
+	}
+}
+
 // An output that fails is told to the engine, and when it answers again.
 func TestOutputResults(t *testing.T) {
 	clk, sys := newSystem(t)
@@ -315,11 +379,20 @@ func TestLayerCheck(t *testing.T) {
 		model.Output{Channel: "HmIP-RF/000B0000000009:8", Type: model.OutputLight, On: []model.AlarmKind{model.AlarmIntrusion}},
 		model.Output{Channel: "HmIP-RF/000B0000000009:4", Type: model.OutputLight, On: []model.AlarmKind{model.AlarmIntrusion}})
 	a.Sensors[0].Active = []any{"AUF"}
+	// control devices: a key's long press, and a key the system does not have
+	for _, dp := range []string{"HmIP-RF/000E0000000001:1/PRESS_LONG", "HmIP-RF/000E0000000077:1/PRESS_SHORT"} {
+		ref, _ := model.ParseRef(dp)
+		a.Controls = append(a.Controls, model.Control{Datapoint: ref, Action: model.ActionDisarm})
+	}
 	problems, err = b.layer.Check(context.Background(), a)
-	if err != nil || len(problems) != 3 {
+	if err != nil || len(problems) != 5 {
 		t.Fatalf("problems: %v %v", problems, err)
 	}
-	for i, want := range []string{"sensor " + harness.Door + `: active: STATE has no entry "AUF"`, "output BidCos-Wired/WIR0000001:3: the channel has no ON_TIME", "output HmIP-RF/000B0000000009:8: the channel has no ON_TIME"} {
+	if p := problems[3]; p.Control != "HmIP-RF/000E0000000001:1/PRESS_LONG" || p.Sensor != "" || p.Output != "" {
+		t.Errorf("the control device's problem: %+v", p)
+	}
+	for i, want := range []string{"sensor " + harness.Door + `: active: STATE has no entry "AUF"`, "output BidCos-Wired/WIR0000001:3: the channel has no ON_TIME", "output HmIP-RF/000B0000000009:8: the channel has no ON_TIME",
+		"control device HmIP-RF/000E0000000001:1/PRESS_LONG: PRESS_LONG is not a press a control device takes", "control device HmIP-RF/000E0000000077:1/PRESS_SHORT: the system has no such channel"} {
 		if !strings.HasPrefix(problems[i].Error(), want) {
 			t.Errorf("problem %d: %v", i, problems[i])
 		}

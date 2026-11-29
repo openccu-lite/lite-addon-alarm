@@ -56,12 +56,13 @@ func refusal(err error) error {
 	return err
 }
 
-// Arm arms the area; never over sensors that are not in order.
+// Arm arms the area, where its switch lets lite-rpc clients; never over sensors that are not in
+// order.
 func (b EngineBackend) Arm(key string, level model.Level) error {
 	return refusal(b.Engine.Arm(key, level, false, source))
 }
 
-// Disarm, Silence and Acknowledge follow the area's switch for lite-rpc clients.
+// Disarm, like Arm, Silence and Acknowledge, follows the area's switch for lite-rpc clients.
 func (b EngineBackend) Disarm(key string) error { return refusal(b.Engine.Disarm(key, source)) }
 
 // Silence stops the sound and the light of the running alarm.
@@ -72,5 +73,5 @@ func (b EngineBackend) Acknowledge(key string) error {
 	return refusal(b.Engine.Acknowledge(key, source))
 }
 
-// Panic raises a panic alarm.
+// Panic raises a panic alarm: the one command a client may always give.
 func (b EngineBackend) Panic(key string) error { return refusal(b.Engine.Panic(key, source)) }

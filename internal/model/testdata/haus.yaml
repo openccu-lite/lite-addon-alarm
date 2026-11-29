@@ -8,8 +8,8 @@ light_duration: 1h
 alarms_per_arming: 3
 silent: false
 unreachable_is_alarm: false
-rpc_may_disarm: false
-programs_may_bypass: false
+rpc_may_arm: false
+controls_may_bypass: false
 sensors:
   - datapoint: HmIP-RF/0000DA498D1234:1/STATE
     name: Haustür
@@ -70,3 +70,21 @@ outputs:
     type: switch
     on:
       - intrusion
+controls:
+  - datapoint: HmIP-RF/000B5D898B1234:1/PRESS_SHORT
+    name: Schlüsselbund Vollschutz
+    action: arm_full
+  - datapoint: HmIP-RF/000B5D898B1234:2/PRESS_SHORT
+    name: Schlüsselbund Hüllschutz
+    action: arm_perimeter
+  - datapoint: HmIP-RF/000B5D898B1234:3/PRESS_SHORT
+    name: Schlüsselbund Unscharf
+    action: disarm
+  - datapoint: BidCos-RF/OEQ2345678:4/PRESS_SHORT
+    action: panic
+  - datapoint: HmIP-RF/0034DD898A1234:1/PRESS_LOCK
+    name: Keypad Code 1
+    action: arm_full
+  - datapoint: HmIP-RF/0034DD898A1234:2/PRESS_UNLOCK
+    name: Keypad Code 1
+    action: disarm

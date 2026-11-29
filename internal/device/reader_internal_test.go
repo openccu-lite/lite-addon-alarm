@@ -79,6 +79,7 @@ func (l *lines) text() string {
 }
 
 func (l *lines) Sensor(dp string, v any) { l.add("sensor " + dp) }
+func (l *lines) Control(dp string)       { l.add("control " + dp) }
 func (l *lines) Supervision(d string, c engine.Condition, on bool) {
 	l.add("device " + d + " " + c.String())
 }

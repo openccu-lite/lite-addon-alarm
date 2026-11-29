@@ -36,12 +36,19 @@ something is on or not.
 
 ## Who may do what
 
-| Command | Person on the page | Program | lite-rpc client |
+| Command | Person on the page | Control device | lite-rpc client |
 | --- | --- | --- | --- |
-| Arm | yes | yes | yes |
-| Arm anyway (bypass open sensors) | yes | only with `programs_may_bypass` | never |
-| Disarm, silence, acknowledge | yes | yes | only with `rpc_may_disarm` |
+| Arm, disarm | yes | yes | only with `rpc_may_arm` |
+| Arm anyway (bypass open sensors) | yes | only with `controls_may_bypass` | never |
+| Silence, acknowledge | yes | (a control device disarms, which silences) | only with `rpc_may_arm` |
 | Panic | yes | yes | yes |
+| Test an output | yes | no | no |
+
+A control device is a key or a keypad's code entered in the area's file: its press is the command
+its entry names, given by the device. A lite-rpc client is whatever software speaks to the system -
+a program, Node-RED, Home Assistant, a bridge; the system does not say which, so one switch holds
+for all of them. A panic is taken from every source: it can only raise an alarm, never take
+protection away.
 
 A refused command is in the alarm log, with who gave it.
 
@@ -62,7 +69,8 @@ A refused command is in the alarm log, with who gave it.
 | Entry delay | the delay is over | armed, **burglar alarm** | the sensor that started the delay is the first in the memory |
 | Entry delay | a sensor without the entry delay, or tamper | armed, **alarm** at once | |
 | any | a sensor that is always active becomes active (smoke, water, panic, a safe) | unchanged, **alarm** | hazard, panic or burglar alarm by the sensor's kind |
-| any | the panic command | unchanged, **panic alarm** | |
+| any | the panic command, or the press of a control device whose action is panic | unchanged, **panic alarm** | |
+| any | the press of a control device that arms or disarms | as the command | the log names the device |
 | Alarm | the alarm duration is over | as before the alarm | sound stops; lights stay until the disarm, at most for the light duration |
 | Alarm | silence | Alarm until the alarm duration is over | every output stopped |
 | any | disarm | Disarmed | every output stopped; the memory stays |

@@ -49,8 +49,35 @@ A key press has no state: it is reported when it happens and stands for nothing 
 press that is reported counts as one activation; what the system still remembers of an earlier press
 is not read at a start. A key can only be a `panic` sensor and names no `active` values.
 
-Arming and disarming by key fob, wall button or keypad is not built in: that is a program on the key
-press, which switches the area through the area's own interface.
+A key that arms and disarms is not a sensor but a control device, see below; a key is one or the
+other.
+
+## Control devices
+
+The control devices of an area are datapoints of this kind - a press that is reported, never read:
+
+| Channel type | Press | Devices |
+| --- | --- | --- |
+| `KEY_TRANSCEIVER`, `MULTI_MODE_INPUT_TRANSMITTER` | `PRESS_SHORT` | HmIP remote controls, key fobs and wall buttons (HmIP-KRCA, -KRC4, -WRC2, -WRC6, -BRC2), inputs in their key mode |
+| `KEY`, `VIRTUAL_KEY` | `PRESS_SHORT` | the classic ones (HM-RC-4-2, HM-RC-Sec4-2, HM-RC-Key4-2, HM-PB-2-WM55 and their relatives), the system's own virtual keys |
+| `ACCESS_TRANSCEIVER` | `PRESS_LOCK`, `PRESS_UNLOCK` | the keypad HmIP-WKP |
+
+- **Only the short press.** A long press is reported again and again while the key is held; an
+  arming must not depend on how long a thumb rests on a key. `PRESS_LONG` stays a panic sensor's.
+- **Each reported press counts once**, as it arrives. What the system still remembers of an earlier
+  press is not read at a start, and a press that happened while the addon was not running is lost:
+  nothing is armed or disarmed late.
+- **The keypad** checks its codes itself and has two channels per code: channels 1 and 2 are the
+  first code's lock and unlock, 3 and 4 the second's, up to 15 and 16 for the eighth. The lock arms
+  at the level the area's file says, the unlock disarms. A code never leaves the keypad.
+- **Supervision:** the battery, the reachability and the tamper contact of a control device's
+  device are read like a sensor's and are warnings, never an alarm.
+- A datapoint that is no reported press, or a press other than these three, is refused when the area
+  is saved; in a file edited by hand it is said in the service's log at the start, and does nothing.
+
+Whether a battery-powered HmIP remote control reports its key presses to the system at all is the
+system's and the device's matter: a key whose presses do not show in the column "Last press" is not
+heard by the alarm system either.
 
 ## Reading at the start and after an interruption
 
@@ -182,4 +209,7 @@ descriptions and held by tests against a simulated one. Still to be heard and se
 - durations above 65 seconds on old siren firmware;
 - whether the optical signal runs for an hour when asked to;
 - the outdoor siren's own limits;
-- the keypad HmIP-WKP: its lock and unlock events should arrive like key presses.
+- the keypad HmIP-WKP: no keypad was on the bench. That its lock and unlock events arrive like key
+  presses, and that channels 1 and 2 belong to its first code, is read from its description alone;
+- whether an HmIP remote control or key fob reports its key presses without anything else in the
+  system using the key (the system's own virtual keys do).

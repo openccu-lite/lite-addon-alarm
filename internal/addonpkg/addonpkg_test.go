@@ -189,15 +189,25 @@ func TestDocuments(t *testing.T) {
 		full.Sensors = []model.Sensor{{Datapoint: model.Ref{Interface: "A", Address: "b:1", Param: "C"}, Name: "n", Kind: model.KindDoor, Levels: []model.Level{model.LevelFull}, EntryDelay: true, MayBeOpen: true, Active: []any{1.0}},
 			{Datapoint: model.Ref{Interface: "A", Address: "b:2", Param: "C"}, Kind: model.KindPanic, Silent: true}, {Datapoint: model.Ref{Interface: "A", Address: "b:3", Param: "C"}, Kind: model.KindDoor, Always: true}}
 		full.Outputs = []model.Output{{Channel: "A/c:1", Name: "n", Type: model.OutputSiren, On: []model.AlarmKind{model.AlarmHazard}, NotWhenSilent: true, Confirm: true, Values: map[string]any{"X": 1.0}}}
+		full.Controls = []model.Control{{Datapoint: model.Ref{Interface: "A", Address: "k:1", Param: "PRESS_SHORT"}, Name: "n", Action: model.ActionDisarm}}
 		if err := full.Check(); err != nil {
 			t.Fatal(err)
+		}
+		// the former names of two switches are still read, and the document says so
+		for _, former := range []string{"rpc_may_disarm", "programs_may_bypass"} {
+			if !strings.Contains(doc, "`"+former+"`") {
+				t.Errorf("%s does not say that %s is still read", f, former)
+			}
+			if _, err := model.DecodeArea(f, "k", []byte("name: K\n"+former+": true\n")); err != nil {
+				t.Errorf("%s is not read any more: %v", former, err)
+			}
 		}
 		for _, k := range regexp.MustCompile(`(?m)^[ -]*([a-z_]+):`).FindAllStringSubmatch(string(model.EncodeArea(full)), -1) {
 			if !strings.Contains(doc, "`"+k[1]+"`") && !strings.Contains(doc, "."+k[1]+"`") && !strings.Contains(doc, "`"+k[1]+".") {
 				t.Errorf("%s does not explain the key %s", f, k[1])
 			}
 		}
-		for _, lists := range [][]string{kinds(model.SensorKinds), kinds(model.AlarmKinds), kinds(model.OutputTypes), kinds(model.Levels)} {
+		for _, lists := range [][]string{kinds(model.SensorKinds), kinds(model.AlarmKinds), kinds(model.OutputTypes), kinds(model.Levels), kinds(model.ControlActions)} {
 			for _, w := range lists {
 				if !strings.Contains(doc, "`"+w+"`") {
 					t.Errorf("%s does not name %s", f, w)
@@ -251,6 +261,8 @@ func TestDeviceDocuments(t *testing.T) {
 	for _, f := range []string{"docs/de/geraete.md", "docs/en/devices.md"} {
 		doc := read(t, f)
 		words := device.SensorChannelTypes()
+		words = append(words, device.ControlChannelTypes()...)
+		words = append(words, "PRESS_SHORT", "PRESS_LOCK", "PRESS_UNLOCK", "PRESS_LONG")
 		words = append(words, device.ParamAcoustic, device.ParamOptical, device.ParamDurationUnit, device.ParamDurationValue,
 			device.ParamState, device.ParamLevel, device.ParamOnTime, device.AcousticOff, device.OpticalOff, device.DefaultTone, device.DefaultLight,
 			"SABOTAGE", "ERROR", "ERROR_SABOTAGE", "UNREACH", "LOW_BAT", "LOWBAT", "rpc:operate")
