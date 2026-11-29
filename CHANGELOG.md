@@ -1,5 +1,13 @@
 # Changelog
 
+## [Unreleased]
+
+- **HmIP keys report their presses:** an HmIP key reports its presses to the system only while it is
+  known to be used. The alarm system now says so itself for the keys of its control devices and key
+  sensors - at the start and whenever an area changes. For this one call the addon asks for the
+  right to configure devices (`rpc:configure`); it changes no device's settings. After the update
+  the addon may need one restart before the system grants it.
+
 ## [1.0.0-dev.1] - 2026-11-29
 
 - **Pre-alarm:** while an area is armed at full protection, outdoor sensors - motion detectors
