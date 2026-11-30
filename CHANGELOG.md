@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+- **The level being armed can be read:** the area's device has the datapoint `ARM_LEVEL` (`NONE`,
+  `PERIMETER`, `FULL`, with events). During the exit delay it says which level is being armed -
+  `STATE` only says `ARMING` - whoever armed the area: the page, a control device or a program. While
+  armed it is the armed level, and `NONE` when disarmed. The numbers are the ones `ARM` takes.
 - **HmIP keys report their presses:** an HmIP key reports its presses to the system only while it is
   known to be used. The alarm system now says so itself for the keys of its control devices and key
   sensors - at the start and whenever an area changes. For this one call the addon asks for the

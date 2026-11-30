@@ -226,7 +226,7 @@ func TestTheAreaIsADevice(t *testing.T) {
 	}
 	// the values of an area at rest: what can be read, and nothing that cannot
 	values := r.must("getParamset", "area-haus:1", "VALUES").(map[string]any)
-	want := map[string]any{ParamState: 0, ParamAlarm: false, ParamAlarmKind: 0, ParamAlarmSensor: "", ParamReady: true, ParamOpenSensors: 0, ParamDelay: 0, ParamPrealarm: false}
+	want := map[string]any{ParamState: 0, ParamArmLevel: 0, ParamAlarm: false, ParamAlarmKind: 0, ParamAlarmSensor: "", ParamReady: true, ParamOpenSensors: 0, ParamDelay: 0, ParamPrealarm: false}
 	if !reflect.DeepEqual(values, want) {
 		t.Fatalf("the values: %v", values)
 	}
@@ -444,7 +444,7 @@ func TestTheDelaysAndTheAlarmAsEvents(t *testing.T) {
 	r.must("setValue", "area-haus:1", ParamArm, 2)
 	r.drain()
 	events, _, _ := c.take()
-	if value(events, ParamState) != 1 || value(events, ParamDelay) != 30 {
+	if value(events, ParamState) != 1 || value(events, ParamDelay) != 30 || value(events, ParamArmLevel) != 2 {
 		t.Fatalf("the exit delay: %v", events)
 	}
 	r.w.Advance(10 * time.Second)
@@ -455,14 +455,14 @@ func TestTheDelaysAndTheAlarmAsEvents(t *testing.T) {
 	r.w.Advance(20 * time.Second)
 	r.drain()
 	events, _, _ = c.take()
-	if value(events, ParamState) != 3 || value(events, ParamDelay) != 0 {
+	if value(events, ParamState) != 3 || value(events, ParamDelay) != 0 || value(events, ParamArmLevel) != nil {
 		t.Fatalf("armed after the exit delay: %v", events)
 	}
 	// the door: the entry delay, then the alarm
 	r.w.Sensor(harness.Door, true)
 	r.drain()
 	events, _, _ = c.take()
-	if value(events, ParamState) != 4 || value(events, ParamDelay) != 30 || value(events, ParamAlarm) != nil {
+	if value(events, ParamState) != 4 || value(events, ParamDelay) != 30 || value(events, ParamAlarm) != nil || value(events, ParamArmLevel) != nil {
 		t.Fatalf("the entry delay: %v", events)
 	}
 	r.w.Advance(30 * time.Second)
@@ -470,6 +470,9 @@ func TestTheDelaysAndTheAlarmAsEvents(t *testing.T) {
 	events, _, _ = c.take()
 	if value(events, ParamState) != 5 || value(events, ParamDelay) != 0 || value(events, ParamAlarm) != true || value(events, ParamAlarmKind) != 1 || value(events, ParamAlarmSensor) != "Haustür" {
 		t.Fatalf("the alarm: %v", events)
+	}
+	if v := r.must("getValue", "area-haus:1", ParamArmLevel); v != 2 {
+		t.Fatalf("ARM_LEVEL during the alarm: %v", v)
 	}
 	// after the alarm duration the area is armed again; the alarm stays noted
 	r.w.Advance(180 * time.Second)
@@ -1085,5 +1088,77 @@ func TestThePrealarmAsAnEvent(t *testing.T) {
 	events, _, _ = c.take()
 	if value(events, ParamPrealarm) != false {
 		t.Fatalf("the pre-alarm's end: %v", events)
+	}
+}
+
+// ARM_LEVEL says which level is being armed while STATE says ARMING, whoever armed; the armed
+// level after the exit delay, and 0 when disarmed - an event at each change, none in between.
+func TestTheArmLevel(t *testing.T) {
+	r := newRig(t, Options{}, allowed())
+	c := newClient(t)
+	r.must("init", c.srv.URL, "client-1")
+	r.drain()
+	c.take()
+	// armed on the page: the client learns the level from ARM_LEVEL
+	if err := r.w.Engine.Arm("haus", model.LevelFull, false, harness.User); err != nil {
+		t.Fatal(err)
+	}
+	r.drain()
+	events, _, _ := c.take()
+	if value(events, ParamState) != 1 || value(events, ParamArmLevel) != 2 {
+		t.Fatalf("arming at full protection: %v", events)
+	}
+	if v := r.must("getValue", "area-haus:1", ParamArmLevel); v != 2 {
+		t.Fatalf("ARM_LEVEL read during the exit delay: %v", v)
+	}
+	// disarmed during the exit delay
+	if err := r.w.Engine.Disarm("haus", harness.User); err != nil {
+		t.Fatal(err)
+	}
+	r.drain()
+	events, _, _ = c.take()
+	if value(events, ParamState) != 0 || value(events, ParamArmLevel) != 0 {
+		t.Fatalf("disarmed in the exit delay: %v", events)
+	}
+	// perimeter, over the interface
+	r.must("setValue", "area-haus:1", ParamArm, "PERIMETER")
+	r.drain()
+	events, _, _ = c.take()
+	if value(events, ParamState) != 2 || value(events, ParamArmLevel) != 1 {
+		t.Fatalf("armed at perimeter: %v", events)
+	}
+	r.must("setValue", "area-haus:1", ParamArm, 0)
+	r.drain()
+	events, _, _ = c.take()
+	if value(events, ParamState) != 0 || value(events, ParamArmLevel) != 0 {
+		t.Fatalf("disarmed: %v", events)
+	}
+	desc := r.must("getParamsetDescription", "area-haus:1", "VALUES").(map[string]any)
+	if d := desc[ParamArmLevel].(map[string]any); d["TYPE"] != "ENUM" || d["OPERATIONS"] != 5 || d["MAX"] != 2 || !reflect.DeepEqual(d["VALUE_LIST"], []any{"NONE", "PERIMETER", "FULL"}) {
+		t.Fatalf("ARM_LEVEL: %v", d)
+	}
+}
+
+// ARM_LEVEL's numbers are ARM's, whatever the view says.
+func TestArmLevelIndex(t *testing.T) {
+	for _, c := range []struct {
+		mode  engine.Mode
+		level model.Level
+		want  int
+	}{
+		{engine.ModeDisarmed, "", 0},
+		{engine.ModeDisarmed, model.LevelFull, 0},
+		{engine.ModeExitDelay, model.LevelPerimeter, 1},
+		{engine.ModeExitDelay, model.LevelFull, 2},
+		{engine.ModeArmed, model.LevelPerimeter, 1},
+		{engine.ModeEntryDelay, model.LevelFull, 2},
+		{engine.ModeArmed, "", 0},
+	} {
+		if got := armLevelIndex(engine.View{Mode: c.mode, Level: c.level}); got != c.want {
+			t.Errorf("%v %q: %d, want %d", c.mode, c.level, got, c.want)
+		}
+		if l, ok := armTarget(c.want); !ok || (c.want != 0 && l != c.level) {
+			t.Errorf("ARM %d is not %q", c.want, c.level)
+		}
 	}
 }

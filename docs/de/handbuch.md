@@ -269,6 +269,7 @@ Ein Bereich ist das Gerät `area-<Schlüssel>` vom Typ `ALARM-AREA` (der Schlüs
 | --- | --- | --- | --- |
 | `STATE` | Liste: `DISARMED`, `ARMING`, `ARMED_PERIMETER`, `ARMED_FULL`, `ENTRY_DELAY`, `TRIGGERED` | lesen | der Zustand des Bereichs: unscharf, Ausgangsverzögerung, Hüllschutz, Vollschutz, Eingangsverzögerung, Alarm. Es sind `disarmed`, `arming`, `armed_home`, `armed_away`, `pending` und `triggered` von Home Assistant, in dieser Reihenfolge |
 | `ARM` | Liste: `DISARMED`, `PERIMETER`, `FULL` | schreiben | in einer Stufe scharf schalten oder unscharf schalten; der Name des Eintrags oder seine Nummer |
+| `ARM_LEVEL` | Liste: `NONE`, `PERIMETER`, `FULL` | lesen | die Stufe, die während der Ausgangsverzögerung scharf geschaltet wird (`STATE` `ARMING` sagt nicht, welche), danach die scharfe Stufe - auch während einer Eingangsverzögerung und eines Alarms - und `NONE`, wenn unscharf; die Nummern sind die von `ARM` |
 | `ALARM` | ja/nein | lesen | ein Alarm läuft oder ist vermerkt und nicht bestätigt |
 | `ALARM_KIND` | Liste: `NONE`, `INTRUSION`, `TAMPER`, `PANIC`, `HAZARD` | lesen | welcher Art der Alarm ist |
 | `ALARM_SENSOR` | Text | lesen | der Name des Melders, der ihn zuerst ausgelöst hat |

@@ -41,12 +41,13 @@ const (
 
 // Firmware is the device's FIRMWARE: the version of its shape. A client that keeps descriptions
 // by type and firmware asks again when it changes - raise it with every change to Params.
-const Firmware = "1.1"
+const Firmware = "1.2"
 
 // The datapoints.
 const (
 	ParamState       = "STATE"
 	ParamArm         = "ARM"
+	ParamArmLevel    = "ARM_LEVEL"
 	ParamAlarm       = "ALARM"
 	ParamAlarmKind   = "ALARM_KIND"
 	ParamAlarmSensor = "ALARM_SENSOR"
@@ -65,6 +66,10 @@ var States = []string{"DISARMED", "ARMING", "ARMED_PERIMETER", "ARMED_FULL", "EN
 
 // ArmTargets are ARM's entries.
 var ArmTargets = []string{"DISARMED", "PERIMETER", "FULL"}
+
+// ArmLevels are ARM_LEVEL's entries: no level, perimeter, full protection - the same numbers as
+// ARM's, so a client can write back what it read.
+var ArmLevels = []string{"NONE", "PERIMETER", "FULL"}
 
 // AlarmKinds are ALARM_KIND's entries.
 var AlarmKinds = []string{"NONE", "INTRUSION", "TAMPER", "PANIC", "HAZARD"}
@@ -117,6 +122,7 @@ func Params() []param {
 	ps := []param{
 		enum(ParamState, opRead|opEvent, States),
 		enum(ParamArm, opWrite, ArmTargets),
+		enum(ParamArmLevel, opRead|opEvent, ArmLevels),
 		flag(ParamAlarm),
 		enum(ParamAlarmKind, opRead|opEvent, AlarmKinds),
 		{name: ParamAlarmSensor, typ: "STRING", ops: opRead | opEvent, min: "", max: "", def: ""},
@@ -165,10 +171,13 @@ func alarmKindIndex(k model.AlarmKind) int {
 // READY and OPEN_SENSORS are about full protection: everything that is watched then. DELAY is
 // the whole length of the exit or entry delay that is running, 0 when none is - an event at its
 // start and one at its end, none in between. PREALARM is true while a pre-alarm's outputs are on.
+// ARM_LEVEL is the level being armed during the exit delay and the armed level after it (through
+// an entry delay and an alarm too), 0 while disarmed: STATE's ARMING does not say which level.
 func (a Area) values() map[string]any {
 	v := a.View
 	out := map[string]any{
 		ParamState:       int(v.Status),
+		ParamArmLevel:    armLevelIndex(v),
 		ParamAlarm:       v.Alarm != nil,
 		ParamAlarmKind:   0,
 		ParamAlarmSensor: "",
@@ -185,6 +194,19 @@ func (a Area) values() map[string]any {
 		out[ParamDelay] = int(v.Delay.Seconds())
 	}
 	return out
+}
+
+// armLevelIndex is ARM_LEVEL's entry for the area as it is now.
+func armLevelIndex(v engine.View) int {
+	if v.Mode == engine.ModeDisarmed {
+		return 0
+	}
+	for i, l := range model.Levels {
+		if v.Level == l {
+			return i + 1
+		}
+	}
+	return 0
 }
 
 // armTarget reads what was written to ARM: an entry's index or its name. "" is DISARMED.

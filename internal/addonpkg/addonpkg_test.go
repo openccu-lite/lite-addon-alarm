@@ -248,6 +248,7 @@ func TestInterfaceDocuments(t *testing.T) {
 		names := append(rpciface.ParamNames(), rpciface.TypeArea)
 		names = append(names, rpciface.States...)
 		names = append(names, rpciface.ArmTargets...)
+		names = append(names, rpciface.ArmLevels...)
 		names = append(names, rpciface.AlarmKinds...)
 		for _, name := range names {
 			if !strings.Contains(doc, "`"+name+"`") {
@@ -259,7 +260,7 @@ func TestInterfaceDocuments(t *testing.T) {
 		}
 	}
 	// what the datapoints of the interface are called by another addon's rules is in the code once
-	if len(rpciface.ParamNames()) != 12 {
+	if len(rpciface.ParamNames()) != 13 {
 		t.Errorf("the device has %d datapoints: the guide's table and this test follow", len(rpciface.ParamNames()))
 	}
 }

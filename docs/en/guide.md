@@ -265,6 +265,7 @@ An area is the device `area-<key>` of the type `ALARM-AREA` (the key is the one 
 | --- | --- | --- | --- |
 | `STATE` | list: `DISARMED`, `ARMING`, `ARMED_PERIMETER`, `ARMED_FULL`, `ENTRY_DELAY`, `TRIGGERED` | read | the area's state: disarmed, exit delay, perimeter, full protection, entry delay, alarm. They are Home Assistant's `disarmed`, `arming`, `armed_home`, `armed_away`, `pending` and `triggered`, in this order |
 | `ARM` | list: `DISARMED`, `PERIMETER`, `FULL` | write | arm at a level, or disarm; the entry's name or its number |
+| `ARM_LEVEL` | list: `NONE`, `PERIMETER`, `FULL` | read | the level being armed during the exit delay (`STATE` `ARMING` does not say which), the armed level after it - through an entry delay and an alarm too - and `NONE` when disarmed; the numbers are `ARM`'s |
 | `ALARM` | yes/no | read | an alarm is running or is noted and not acknowledged |
 | `ALARM_KIND` | list: `NONE`, `INTRUSION`, `TAMPER`, `PANIC`, `HAZARD` | read | what kind the alarm is |
 | `ALARM_SENSOR` | text | read | the name of the sensor that raised it first |
