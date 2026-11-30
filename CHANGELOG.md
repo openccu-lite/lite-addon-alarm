@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.0.0-dev.2] - 2026-11-30
 
 - **The level being armed can be read:** the area's device has the datapoint `ARM_LEVEL` (`NONE`,
   `PERIMETER`, `FULL`, with events). During the exit delay it says which level is being armed -
