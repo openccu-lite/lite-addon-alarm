@@ -1,9 +1,9 @@
 # Die Geräte
 
 Die Alarmanlage liest ihre Melder und schaltet ihre Signalgeber über die Schnittstelle des Systems
-(lite-rpc) mit dem Token des Addons; sie braucht das Recht, Geräte zu bedienen (`rpc:operate`), und
-das Recht, sie zu konfigurieren (`rpc:configure`), für einen einzigen Aufruf: dem
-Schnittstellenprozess zu sagen, welche Tasten sie verwendet (siehe [Bedienteile](#bedienteile)). Sie
+(lite-rpc) mit dem Token des Addons; sie braucht das Recht, Geräte zu bedienen (`rpc:operate`); es
+umfasst auch, dem Schnittstellenprozess zu sagen, welche Tasten sie verwendet (`reportValueUsage`,
+siehe [Bedienteile](#bedienteile)). Sie
 ändert keine Einstellung eines Geräts. Sie spricht kein Gerät direkt an und lernt nichts an, konfiguriert nichts und
 verknüpft nichts: das bleibt beim Homematic Manager.
 

@@ -71,7 +71,7 @@ func TestManifest(t *testing.T) {
 	}
 	// the page: behind the system's session, proxied to the daemon's loopback port, which is the
 	// one the daemon listens on by default
-	if m.UI.SettingsURL != "/addons/alarm/" || !m.UI.SessionHeader || strings.Join(m.Runtime.Scopes, " ") != "rpc:operate rpc:configure meta:read meta:interface" {
+	if m.UI.SettingsURL != "/addons/alarm/" || !m.UI.SessionHeader || strings.Join(m.Runtime.Scopes, " ") != "rpc:operate meta:read meta:interface" {
 		t.Fatalf("the page in the manifest: %+v %v", m.UI, m.Runtime.Scopes)
 	}
 	// the interface process: the name and the loopback port the code has (below the ports
@@ -274,7 +274,7 @@ func TestDeviceDocuments(t *testing.T) {
 		words = append(words, device.ParamAcoustic, device.ParamOptical, device.ParamDurationUnit, device.ParamDurationValue,
 			device.ParamState, device.ParamLevel, device.ParamOnTime, device.AcousticOff, device.OpticalOff, device.DefaultTone, device.DefaultLight,
 			device.ParamSoundfile, device.ParamRepetitions, device.PlayerRepetitions, device.RepetitionsEndless, "ACOUSTIC_SIGNAL_VIRTUAL_RECEIVER",
-			"SABOTAGE", "ERROR", "ERROR_SABOTAGE", "UNREACH", "LOW_BAT", "LOWBAT", "rpc:operate", "rpc:configure", "reportValueUsage")
+			"SABOTAGE", "ERROR", "ERROR_SABOTAGE", "UNREACH", "LOW_BAT", "LOWBAT", "rpc:operate", "reportValueUsage")
 		for _, tone := range device.Tones {
 			a, o := device.ToneEntries(tone)
 			words = append(words, a)
@@ -316,7 +316,7 @@ func TestDeviceDocuments(t *testing.T) {
 	if err := json.Unmarshal([]byte(read(t, "addon/openccu-lite.json")), &m); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Join(m.Runtime.Scopes, " ") != "rpc:operate rpc:configure meta:read meta:interface" || strings.Join(m.Runtime.Needs, " ") != "rfd hmipserver" {
+	if strings.Join(m.Runtime.Scopes, " ") != "rpc:operate meta:read meta:interface" || strings.Join(m.Runtime.Needs, " ") != "rfd hmipserver" {
 		t.Errorf("the manifest's scopes and start order: %+v", m.Runtime)
 	}
 }

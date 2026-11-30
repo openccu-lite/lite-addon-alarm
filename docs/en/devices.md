@@ -1,9 +1,9 @@
 # The devices
 
 The alarm system reads its sensors and switches its outputs through the system's own interface
-(lite-rpc) with the addon's token; it needs the right to operate devices (`rpc:operate`), and the right
-to configure them (`rpc:configure`) for one call only: telling the interface process which keys it
-uses (see [Control devices](#control-devices)). It changes no device's settings. It speaks to no device directly and pairs, configures and links nothing: that stays with
+(lite-rpc) with the addon's token; it needs the right to operate devices (`rpc:operate`), which also
+covers telling the interface process which keys it uses (`reportValueUsage`, see
+[Control devices](#control-devices)). It changes no device's settings. It speaks to no device directly and pairs, configures and links nothing: that stays with
 Homematic Manager.
 
 Which channel is what is read from the channel's own description, as the interface process gives it.
