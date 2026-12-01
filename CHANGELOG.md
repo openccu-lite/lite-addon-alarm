@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.0.0-dev.3] - 2026-12-01
 
 - **A client that retries a refused command no longer fills the alarm log:** the same refusal
   again - the same source, reason and sensors - is counted instead of written each time. The first
