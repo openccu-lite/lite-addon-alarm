@@ -282,7 +282,7 @@ What a write may do is decided by the alarm system, not by who sends it:
 - **Arming, disarming, silencing and acknowledging are refused** unless the area's switch [Allow arming and disarming over lite-rpc](#area-switches) is on. The system does not tell the alarm system which software made a call, so the switch is for all of them: a program of yours and every other client that holds a credential for the system. It is off for a new area.
 - **With the switch on, arming still never goes over sensors that are not in order:** the write is refused with the names of the sensors ("not ready: Kitchen window (open)"). `READY` says beforehand whether it will work. Arming anyway is done on the page, and by a control device where the area allows it.
 - **A panic alarm can always be raised.** It can only raise an alarm, never take protection away; and software that may switch the system's devices could switch a siren itself.
-- A refused write answers with an error that says why, and stands in the alarm log as "Refused". Everything done this way is in the log as done by "Interface client".
+- A refused write answers with an error that says why, and stands in the alarm log as "Refused". A client that tries again and again does not fill the log: the first refusal is written, then now and then one line that says how often it came (["Who may do what"](state-machine.md#who-may-do-what) has the times). Everything done this way is in the log as done by "Interface client".
 - An output cannot be tested, and an area cannot be changed, through the interface.
 
 Who may read and write at all is the system's: a credential that may read devices sees the areas, one that may operate devices switches them.

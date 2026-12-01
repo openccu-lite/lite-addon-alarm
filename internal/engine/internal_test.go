@@ -102,3 +102,29 @@ func TestNoSpinOnADeadlineThatStays(t *testing.T) {
 		t.Fatalf("the tick did not end it: %+v", s.m.st.Episode)
 	}
 }
+
+// A deadline of the area writes a count of refusals whose time came, and forgets a refusal that
+// did not come again for its time - also when it writes nothing else.
+func TestATickWritesADueCount(t *testing.T) {
+	m := newMachine(model.NewArea("k", "K"), State{})
+	rpc := func(name string) Event {
+		return Event{Kind: EvArm, Level: model.LevelFull, Source: Source{Kind: SourceRPC, Name: name}}
+	}
+	m.apply(rpc("a"), t0)
+	m.apply(rpc("a"), t0.Add(time.Second))
+	m.apply(rpc("b"), t0.Add(5*time.Minute))
+	res := m.apply(Event{Kind: EvTick}, t0.Add(RefusalQuiet))
+	if len(res.log) != 1 || res.log[0].Source != "rpc:a" || res.log[0].Repeated != 1 || !res.log[0].Since.Equal(t0.Add(time.Second)) {
+		t.Fatalf("the tick at a's time: %+v", res.log)
+	}
+	if len(m.rt.refusals) != 2 || m.rt.refusals["rpc:a\x00arm full: not allowed for this source\x00"].quiet != 2*RefusalQuiet {
+		t.Fatalf("remembered: %+v", m.rt.refusals)
+	}
+	// b came once: forgotten at its time; a, written at the tick, stays for twice the time
+	if res := m.apply(Event{Kind: EvTick}, t0.Add(5*time.Minute+RefusalQuiet)); len(res.log) != 0 || len(m.rt.refusals) != 1 {
+		t.Fatalf("the tick at b's time: %+v, remembered %d", res.log, len(m.rt.refusals))
+	}
+	if res := m.apply(rpc("b"), t0.Add(16*time.Minute)); len(res.log) != 1 || res.log[0].Repeated != 0 {
+		t.Fatalf("b again: %+v", res.log)
+	}
+}

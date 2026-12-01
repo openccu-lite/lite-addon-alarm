@@ -323,6 +323,10 @@ func controlAlwaysWorks(s *seen) (bad []string) {
 	}
 	refused := ""
 	for _, e := range mine {
+		if e.Repeated > 0 {
+			// the count of earlier refusals, written before this press's own entries
+			continue
+		}
 		if e.Event == engine.LogRefused {
 			refused = e.Detail
 		}

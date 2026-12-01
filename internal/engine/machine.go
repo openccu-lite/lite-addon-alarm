@@ -41,7 +41,40 @@ type runtime struct {
 	// time; empty once a write went through again.
 	unsavedState string
 	unsavedLog   string
+	// refusals holds the refusals written lately, by who gave the command, why and about what:
+	// the same refusal again is counted, not written (see refuse). Not kept across a restart: a
+	// start writes the next one again.
+	refusals map[string]*refusalRT
 }
+
+// refusalRT is a refusal that was written, and how often the same came again since.
+type refusalRT struct {
+	src     Source
+	what    string
+	sensors []string
+	// written is when its last line was written; quiet how long the same refusal is only
+	// counted after that.
+	written time.Time
+	quiet   time.Duration
+	// more counts the times it came again since, not written yet; since is the first of them.
+	more  int
+	since time.Time
+}
+
+// The same refusal again - a client of the interface that tries a command the area does not
+// take, again and again - is counted, not written: the first is written at once; when it keeps
+// coming, the first after RefusalQuiet writes one line that says how often it came, and the
+// time doubles with every such line up to RefusalQuietMax. Any other entry of the log, and a
+// deadline of the area, write what was counted before them, so the log keeps its order; no
+// timer of its own waits for it (a timer waits only for a deadline the area shows). Nothing
+// else is folded: an alarm, a panic, an arming each have their line.
+const (
+	RefusalQuiet    = 10 * time.Minute
+	RefusalQuietMax = 2 * time.Hour
+	// refusalsKept bounds what is remembered: past it, what was counted is written and the
+	// memory starts again.
+	refusalsKept = 64
+)
 
 // machine is one area: its file, its state, and what it knows since the start. It is not safe
 // for use from several goroutines; the Engine holds its lock around every call.
@@ -135,8 +168,16 @@ func (m *machine) apply(ev Event, now time.Time) result {
 // --- what the machine answers with ---
 
 func (m *machine) entry(ev LogEvent, src Source, kind model.AlarmKind, sensors []string, detail string) {
+	if ev != LogRefused {
+		m.flushRefusals(true)
+	}
+	m.add(Entry{Event: ev, Kind: kind, Sensors: sensors, Detail: detail}, src)
+}
+
+// add numbers an entry and puts it into what this apply writes.
+func (m *machine) add(e Entry, src Source) {
 	m.st.Seq++
-	e := Entry{Seq: m.st.Seq, Time: m.now, Event: ev, Kind: kind, Sensors: sensors, Detail: detail}
+	e.Seq, e.Time = m.st.Seq, m.now
 	if src.Kind != SourceNone {
 		e.Source = src.String()
 	}
@@ -440,8 +481,65 @@ func (m *machine) mayBypass(src Source) bool {
 	return false
 }
 
+// refuse writes a refusal into the log - or counts it, when the same was written lately (see
+// RefusalQuiet).
 func (m *machine) refuse(src Source, what string, sensors []string) {
+	key := src.String() + "\x00" + what + "\x00" + strings.Join(sensors, "\x00")
+	r := m.rt.refusals[key]
+	if r != nil && m.now.Before(r.written.Add(r.quiet)) {
+		if r.more == 0 {
+			r.since = m.now
+		}
+		r.more++
+		return
+	}
+	if r != nil && r.more > 0 {
+		// due, and its line not yet written: this one is the last it counts
+		r.more++
+		m.writeRepeats(r)
+		return
+	}
+	if len(m.rt.refusals) >= refusalsKept {
+		m.flushRefusals(true)
+	}
+	if m.rt.refusals == nil {
+		m.rt.refusals = map[string]*refusalRT{}
+	}
+	m.rt.refusals[key] = &refusalRT{src: src, what: what, sensors: sensors, written: m.now, quiet: RefusalQuiet}
 	m.entry(LogRefused, src, "", sensors, what)
+}
+
+// writeRepeats writes the line that says how often a refusal came again, and makes the next
+// such line wait twice as long.
+func (m *machine) writeRepeats(r *refusalRT) {
+	m.add(Entry{Event: LogRefused, Sensors: r.sensors, Detail: r.what, Repeated: r.more, Since: r.since}, r.src)
+	r.more, r.since, r.written = 0, time.Time{}, m.now
+	r.quiet = min(2*r.quiet, RefusalQuietMax)
+}
+
+// flushRefusals writes the lines of the refusals that were counted: all of them when all is
+// set (another entry follows, or the memory is full - and the memory starts again), otherwise
+// those whose time came; a refusal that did not come again for its time is forgotten.
+func (m *machine) flushRefusals(all bool) {
+	if len(m.rt.refusals) == 0 {
+		return
+	}
+	keys := make([]string, 0, len(m.rt.refusals))
+	for k := range m.rt.refusals {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	for _, k := range keys {
+		r := m.rt.refusals[k]
+		due := m.due(r.written.Add(r.quiet))
+		if r.more > 0 && (all || due) {
+			m.writeRepeats(r)
+			due = false
+		}
+		if all || due {
+			delete(m.rt.refusals, k)
+		}
+	}
 }
 
 func (m *machine) arm(level model.Level, anyway bool, src Source) error {
@@ -1136,6 +1234,11 @@ func (m *machine) clamp() {
 			*t = max
 		}
 	}
+	for _, r := range m.rt.refusals {
+		if r.written.After(m.now) {
+			r.written = m.now
+		}
+	}
 	switch m.st.Mode {
 	case ModeExitDelay:
 		limit(&m.st.Deadline, m.cfg.ExitDelay.For(m.st.Level).Std())
@@ -1162,6 +1265,7 @@ func (m *machine) clamp() {
 }
 
 func (m *machine) tick() {
+	m.flushRefusals(false)
 	switch m.st.Mode {
 	case ModeExitDelay:
 		if m.due(m.st.Deadline) {

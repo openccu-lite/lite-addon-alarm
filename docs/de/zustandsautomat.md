@@ -50,7 +50,14 @@ ist jede Software, die mit dem System spricht – ein Programm, Node-RED, Home A
 das System sagt nicht, welche, deshalb gilt ein Schalter für alle. Eine Panik wird von jeder Quelle
 angenommen: sie kann nur einen Alarm auslösen, nie Schutz wegnehmen.
 
-Ein abgelehnter Befehl steht im Alarmprotokoll, mit dem, der ihn gegeben hat.
+Ein abgelehnter Befehl steht im Alarmprotokoll, mit dem, der ihn gegeben hat. Dieselbe Ablehnung
+noch einmal – dieselbe Quelle, derselbe Grund, dieselben Melder, ein Client, der einen Befehl immer
+wieder versucht – wird gezählt, nicht jedes Mal geschrieben: die erste wird sofort geschrieben;
+kommt sie weiter, schreibt die erste nach 10 Minuten eine Zeile, die sagt, wie oft sie seitdem kam
+(`repeated`, `since`), und die Zeit verdoppelt sich mit jeder solchen Zeile, bis 2 Stunden. Jeder
+andere Eintrag des Bereichs – ein Alarm, ein Panikalarm, ein Scharfschalten – schreibt vorher, was
+gezählt wurde, und dieselbe Ablehnung danach wird wieder geschrieben. Eine Zählung, die beim Beenden
+der Alarmanlage noch nicht geschrieben ist, geht verloren; sonst wird nichts zusammengefasst.
 
 ## Die Übergänge
 
@@ -195,7 +202,7 @@ angesprochen.
 | Ereignis | Bedeutung |
 | --- | --- |
 | `exit_delay`, `armed`, `disarmed` | Scharf- und Unscharfschalten, mit dem, der es getan hat |
-| `refused` | ein abgelehnter Befehl, mit dem, der ihn gegeben hat, und dem Grund |
+| `refused` | ein abgelehnter Befehl, mit dem, der ihn gegeben hat, und dem Grund; mit `repeated`, wie oft dieselbe Ablehnung seit `since` wieder kam |
 | `bypassed`, `waiting`, `watched` | beim Scharfschalten ausgeblendete Melder, wartende Melder, wieder überwachte Melder |
 | `entry_delay` | die Eingangsverzögerung hat begonnen, mit dem Melder |
 | `alarm`, `alarm_more`, `alarm_not_sounded` | ein Alarm, der die Signalgeber gestartet hat; ein weiteres Auslösen eines laufenden Alarms; ein Auslösen über `alarms_per_arming` hinaus |

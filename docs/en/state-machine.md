@@ -50,7 +50,13 @@ a program, Node-RED, Home Assistant, a bridge; the system does not say which, so
 for all of them. A panic is taken from every source: it can only raise an alarm, never take
 protection away.
 
-A refused command is in the alarm log, with who gave it.
+A refused command is in the alarm log, with who gave it. The same refusal again - the same
+source, reason and sensors, a client that tries a command again and again - is counted, not
+written each time: the first is written at once; when it keeps coming, the first one after 10
+minutes writes a line that says how often it came since (`repeated`, `since`), and the time
+doubles with every such line, up to 2 hours. Any other entry of the area - an alarm, a panic,
+an arming - writes what was counted before it, and the same refusal after it is written again. A
+count not yet written when the alarm system stops is lost; nothing else is folded.
 
 ## The transitions
 
@@ -185,7 +191,7 @@ The alarm log is written first, then the state, then the outputs are told.
 | Event | Meaning |
 | --- | --- |
 | `exit_delay`, `armed`, `disarmed` | arming and disarming, with who did it |
-| `refused` | a command that was refused, with who gave it and why |
+| `refused` | a command that was refused, with who gave it and why; with `repeated`, how often the same refusal came again since `since` |
 | `bypassed`, `waiting`, `watched` | sensors left out at the arming, sensors waiting to be in order, sensors watched again |
 | `entry_delay` | the entry delay started, with the sensor |
 | `alarm`, `alarm_more`, `alarm_not_sounded` | an alarm that started the outputs, a further activation of a running alarm, an activation beyond `alarms_per_arming` |

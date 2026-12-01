@@ -238,6 +238,8 @@ export const MESSAGES: Catalogue = {
     "is false": {de: "ist falsch", en: "is false"},
     "is equal to {value}": {de: "ist gleich {value}", en: "is equal to {value}"},
     "Refused: {detail}": {de: "Abgelehnt: {detail}", en: "Refused: {detail}"},
+    "{text} (repeated {count} times in {span})": {de: "{text} ({count}-mal wiederholt in {span})", en: "{text} (repeated {count} times in {span})"},
+    "{text} (repeated once in {span})": {de: "{text} (einmal wiederholt in {span})", en: "{text} (repeated once in {span})"},
     "{level} refused - not ready: {names}": {de: "{level} abgelehnt – nicht bereit: {names}", en: "{level} refused - not ready: {names}"},
     "{level} refused: armed at the other level": {de: "{level} abgelehnt: in der anderen Stufe scharf", en: "{level} refused: armed at the other level"},
     "Disarming refused: not allowed for this source": {de: "Unscharf schalten abgelehnt: für diese Quelle nicht erlaubt", en: "Disarming refused: not allowed for this source"},

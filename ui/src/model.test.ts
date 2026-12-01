@@ -413,6 +413,10 @@ describe('the log', () => {
         expect(text('refused', {detail: 'arm full: not allowed for this source'})).toBe('Full protection refused: not allowed for this source');
         expect(text('refused', {detail: 'arm perimeter: not allowed for this source'})).toBe('Perimeter refused: not allowed for this source');
         expect(text('refused', {detail: 'disarm: not allowed for this source'})).toBe('Disarming refused: not allowed for this source');
+        // a refusal that came again and again: how often, in how long
+        expect(text('refused', {detail: 'disarm: not allowed for this source', repeated: 120, since: '2026-11-28T19:50:05Z'})).toBe('Disarming refused: not allowed for this source (repeated 120 times in 9 min 55 s)');
+        expect(text('refused', {detail: 'why', repeated: 1})).toBe('Refused: why (repeated once in 1 s)');
+        expect(text('refused', {detail: 'why', repeated: 2, since: 'not a time'})).toBe('Refused: why (repeated 2 times in 1 s)');
         expect(text('refused', {detail: 'silence: not allowed for this source'})).toBe('Silencing refused: not allowed for this source');
         expect(text('refused', {detail: 'acknowledge: not allowed for this source'})).toBe('Acknowledging refused: not allowed for this source');
         expect(text('refused', {detail: 'test: not allowed for this source', sensors: ['Sirene']})).toBe('Test refused - not allowed for this source: Sirene');

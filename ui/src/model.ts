@@ -182,6 +182,9 @@ export interface LogEntry {
     kind?: string;
     sensors?: string[];
     detail?: string;
+    /** For a refusal: the same refusal came this many times more since `since`, not written one by one. */
+    repeated?: number;
+    since?: string;
 }
 
 export interface Overview {
@@ -1144,6 +1147,14 @@ export function refusalText(detail: string, names: string, t: T): string {
     return t('Refused: {detail}', {detail});
 }
 
+/** A refusal that came again and again: its words, and how often in how long. */
+function repeats(e: LogEntry, text: string, t: T): string {
+    if (!e.repeated) return text;
+    const seconds = Math.max(1, Math.round((Date.parse(e.time) - Date.parse(e.since ?? e.time)) / 1000) || 1);
+    if (e.repeated === 1) return t('{text} (repeated once in {span})', {text, span: span(seconds, t)});
+    return t('{text} (repeated {count} times in {span})', {text, count: e.repeated, span: span(seconds, t)});
+}
+
 /** What an entry says, in words. */
 export function logText(e: LogEntry, t: T): string {
     const names = (e.sensors ?? []).join(', ');
@@ -1155,7 +1166,7 @@ export function logText(e: LogEntry, t: T): string {
         case 'disarmed':
             return t('Disarmed');
         case 'refused':
-            return refusalText(e.detail ?? '', names, t);
+            return repeats(e, refusalText(e.detail ?? '', names, t), t);
         case 'bypassed':
             return t('Armed anyway - bypassed: {names}', {names});
         case 'waiting':

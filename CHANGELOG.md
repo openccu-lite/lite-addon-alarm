@@ -1,5 +1,14 @@
 # Changelog
 
+## [Unreleased]
+
+- **A client that retries a refused command no longer fills the alarm log:** the same refusal
+  again - the same source, reason and sensors - is counted instead of written each time. The first
+  is written at once; while it keeps coming, one line now and then says how often it came, first
+  after 10 minutes, then at doubling times up to every 2 hours. Any other entry - an alarm, a
+  panic, an arming - writes the count before it. Home Assistant and HomeKit retry an arming the
+  area's lite-rpc switch refuses; the log's 500 entries now keep the real events.
+
 ## [1.0.0-dev.2] - 2026-11-30
 
 - **The level being armed can be read:** the area's device has the datapoint `ARM_LEVEL` (`NONE`,

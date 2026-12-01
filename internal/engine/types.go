@@ -452,6 +452,10 @@ type Entry struct {
 	Sensors []string `json:"sensors,omitempty"`
 	// Detail says more: why something was refused, what failed.
 	Detail string `json:"detail,omitempty"`
+	// Repeated, for a refusal, says that the same refusal - the same source, reason and
+	// sensors - came that many times more since Since, not written one by one (see RefusalQuiet).
+	Repeated int       `json:"repeated,omitempty"`
+	Since    time.Time `json:"since,omitzero"`
 }
 
 // Reason says why a sensor blocks arming.
