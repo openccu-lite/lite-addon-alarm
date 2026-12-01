@@ -70,7 +70,7 @@ body,
 }
 
 /* the panel at the side: the navigation, then the page */
-.alm-app[data-navigation='sidebar'] {
+.alm-app {
     flex-direction: row;
 }
 
@@ -80,36 +80,6 @@ body,
     flex: 1 1 auto;
     min-width: 0;
     min-height: 0;
-}
-
-/* the ?-link takes a toolbar button's box in the bar, so it stands in line with the theme switch */
-.hmm-header-actions .alm-helplink {
-    width: 24px;
-    height: 24px;
-    box-sizing: border-box;
-    border-radius: var(--hmm-radius, 3px);
-    font-size: inherit;
-}
-
-/* the count of alarms that are not acknowledged: its place is kept while there is none */
-.alm-alarm-badge {
-    border: 1px solid var(--alm-alarm);
-    color: var(--alm-on-tone);
-    background: var(--alm-alarm);
-    border-radius: 999px;
-    box-sizing: border-box;
-    height: 24px;
-    padding: 0 10px;
-    min-width: 6.5rem;
-    white-space: nowrap;
-    font: inherit;
-    font-size: 0.85em;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.alm-alarm-badge.alm-alarm-badge-none {
-    visibility: hidden;
 }
 
 .alm-spacer {
@@ -1644,12 +1614,12 @@ button.alm-danger {
     }
 
     /* beside the navigation's rail a panel is 44 px narrower: the ring gives them, so the long word is read whole */
-    .alm-app[data-navigation='sidebar'] .alm-ring {
+    .alm-app .alm-ring {
         width: 80px;
         height: 80px;
     }
 
-    .alm-app[data-navigation='sidebar'] .alm-state-word-long {
+    .alm-app .alm-state-word-long {
         font-size: 15px;
     }
 

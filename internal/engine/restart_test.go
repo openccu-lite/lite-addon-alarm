@@ -263,14 +263,14 @@ func TestPutAndRemoveAreas(t *testing.T) {
 	w.Engine.Subscribe(func(key string) { seen = append(seen, key) })
 	garage := model.NewArea("garage", "Garage")
 	garage.Sensors = []model.Sensor{{Datapoint: harness.House().Sensors[0].Datapoint, Kind: model.KindDoor, Levels: []model.Level{model.LevelFull}}}
-	must(t, w.Engine.Put(garage))
+	must(t, w.Engine.Put(garage, harness.User))
 	if vs := w.Engine.Views(); len(vs) != 2 || vs[0].Key != "garage" || vs[1].Key != haus {
 		t.Fatalf("the views: %+v", vs)
 	}
 	// the door is a sensor of both areas: both see it
 	w.Sensor(harness.Door, false)
 	garage.ExitDelay.Full = 0
-	must(t, w.Engine.Put(garage))
+	must(t, w.Engine.Put(garage, harness.User))
 	must(t, w.Engine.Arm("garage", model.LevelFull, false, harness.User))
 	must(t, w.Engine.Arm(haus, model.LevelPerimeter, false, harness.User))
 	w.Sensor(harness.Door, true)
@@ -283,12 +283,12 @@ func TestPutAndRemoveAreas(t *testing.T) {
 	// an output cannot be in two areas, and an area must be one
 	bad := garage.Clone()
 	bad.Outputs = []model.Output{{Channel: harness.Siren, Type: model.OutputSiren, On: []model.AlarmKind{model.AlarmIntrusion}}}
-	if err := w.Engine.Put(bad); err == nil || !strings.Contains(err.Error(), "belongs to the area") {
+	if err := w.Engine.Put(bad, harness.User); err == nil || !strings.Contains(err.Error(), "belongs to the area") {
 		t.Fatalf("an output in two areas: %v", err)
 	}
 	bad = garage.Clone()
 	bad.AlarmDuration = 0
-	if err := w.Engine.Put(bad); err == nil {
+	if err := w.Engine.Put(bad, harness.User); err == nil {
 		t.Fatal("an area that is none was taken")
 	}
 	must(t, w.Engine.Remove("garage"))
@@ -315,7 +315,7 @@ func TestPutAndRemoveAreas(t *testing.T) {
 	a.Sensors = append(a.Sensors, model.Sensor{Datapoint: mustRef("HmIP-RF/000A0000000009:1/STATE"), Kind: model.KindWindow, Levels: []model.Level{model.LevelPerimeter}})
 	a.AlarmDuration = model.Duration(60 * time.Second)
 	a.LightDuration = model.Duration(10 * time.Minute)
-	must(t, w.Engine.Put(a))
+	must(t, w.Engine.Put(a, harness.User))
 	got := taken(w)
 	if !strings.Contains(got, harness.Relay+" stop") || !strings.Contains(got, harness.Strobe+" stop") || !strings.Contains(got, harness.Siren+" signal acoustic+optical for 1min") || !strings.Contains(got, harness.Lamp+" signal optical for 10min") {
 		t.Fatalf("commands: %s", got)
@@ -337,7 +337,7 @@ func TestPutAndRemoveAreas(t *testing.T) {
 	if err := w.Engine.Disarm(haus, harness.User); err != engine.ErrUnknownArea {
 		t.Fatalf("a closed engine: %v", err)
 	}
-	if err := w.Engine.Put(a); err != engine.ErrUnknownArea {
+	if err := w.Engine.Put(a, harness.User); err != engine.ErrUnknownArea {
 		t.Fatalf("a closed engine: %v", err)
 	}
 	w.Engine.Sensor(harness.Door, true)

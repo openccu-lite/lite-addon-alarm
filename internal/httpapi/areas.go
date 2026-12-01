@@ -136,7 +136,7 @@ func (s *server) save(w http.ResponseWriter, r *http.Request, key string, body *
 		return
 	}
 	s.o.Devices.SetAreas(set)
-	if err := s.o.Engine.Put(a); err != nil {
+	if err := s.o.Engine.Put(a, sourceOf(r)); err != nil {
 		addonkit.WriteError(w, http.StatusInternalServerError, "internal", err.Error())
 		return
 	}

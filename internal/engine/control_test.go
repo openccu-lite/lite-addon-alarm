@@ -208,20 +208,20 @@ func TestControlDevicesFollowTheFile(t *testing.T) {
 	// the upper button leaves the file: its press is nothing, and when it was pressed is gone
 	b := a.Clone()
 	b.Controls = b.Controls[1:]
-	must(t, w.Engine.Put(b))
+	must(t, w.Engine.Put(b, harness.User))
 	must(t, w.Engine.Disarm("tor", harness.User))
 	w.Press("BidCos-RF/OEQ0000009:1/PRESS_SHORT")
 	if v := w.View("tor"); v.Status != engine.StatusDisarmed || len(v.Controls) != 1 {
 		t.Fatalf("after the button left: %+v", v)
 	}
-	must(t, w.Engine.Put(a))
+	must(t, w.Engine.Put(a, harness.User))
 	if v := w.View("tor"); !v.Controls[0].LastPress.IsZero() {
 		t.Fatalf("a press remembered of a control device that had left: %+v", v.Controls[0])
 	}
 	// a key of two areas does its work in both
 	c := model.NewArea("hof", "Hof")
 	c.Controls = []model.Control{{Datapoint: mustRef("BidCos-RF/OEQ0000009:1/PRESS_SHORT"), Action: model.ActionArmPerimeter}}
-	must(t, w.Engine.Put(c))
+	must(t, w.Engine.Put(c, harness.User))
 	w.Press("BidCos-RF/OEQ0000009:1/PRESS_SHORT")
 	if x, y := w.View("tor"), w.View("hof"); x.Status != engine.StatusArmedFull || y.Status != engine.StatusArmedPerimeter {
 		t.Fatalf("one key, two areas: %s, %s", x.Status, y.Status)

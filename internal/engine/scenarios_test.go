@@ -780,7 +780,7 @@ func TestInterfaceOfAnOutputAndPruning(t *testing.T) {
 	// both sensors leave the file: nothing of them stays in the state
 	b := a.Clone()
 	b.Sensors = nil
-	must(t, w.Engine.Put(b))
+	must(t, w.Engine.Put(b, harness.User))
 	st, _ = engine.DecodeState(w.Store.State("garage")[0])
 	if len(st.Tripped) != 0 || len(st.Waiting) != 0 {
 		t.Fatalf("after the change: %+v", st)

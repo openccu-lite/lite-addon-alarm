@@ -1,21 +1,11 @@
 import {afterEach, describe, expect, it, vi} from 'vitest';
 
 import {iconData, PATHS} from './icons.js';
-import {NAVIGATION, navigationOf, store, stored} from './nav.js';
+import {store, stored} from './nav.js';
 
 afterEach(() => vi.unstubAllGlobals());
 
 describe('the navigation', () => {
-    it('is the panel at the side unless the address or the browser says otherwise', () => {
-        expect(NAVIGATION).toBe('sidebar');
-        expect(navigationOf('', null)).toBe('sidebar');
-        expect(navigationOf('?theme=dark&nav=header', null)).toBe('header');
-        expect(navigationOf('?nav=sidebar', 'header')).toBe('sidebar');
-        expect(navigationOf('?nav=tabs', 'header')).toBe('header');
-        expect(navigationOf('', 'nonsense', 'header')).toBe('header');
-        expect(navigationOf('', undefined, 'header')).toBe('header');
-    });
-
     it('keeps a choice in the browser, and stands when the browser refuses', () => {
         const kept = new Map<string, string>();
         vi.stubGlobal('localStorage', {getItem: (k: string) => kept.get(k) ?? null, setItem: (k: string, v: string) => void kept.set(k, v)});

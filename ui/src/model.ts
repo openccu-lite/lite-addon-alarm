@@ -467,8 +467,11 @@ export function activationName(a: Activation, t: T): string {
 /** How many sensors raised the alarm after the first. */
 export const furtherActivations = (m: Memory) => m.more.length + m.dropped;
 
-/** Whether an alarm's outputs can be silenced right now. */
-export const canSilence = (area: Area) => (area.sounding || area.lit) && !area.silenced;
+/**
+ * Whether an alarm's outputs can be silenced right now: an output sounds or is lit. An area
+ * without outputs, or whose light duration runs on with nothing lit, has "Acknowledge" alone.
+ */
+export const canSilence = (area: Area) => (area.sounding || area.lit) && !area.silenced && area.outputs.some((o) => o.acoustic || o.optical);
 
 /** Whether an area's alarm is running (it shows as an alarm, not as a memory). */
 export const alarmRuns = (area: Area) => area.status === 'TRIGGERED' || area.sounding || area.lit;
@@ -689,11 +692,17 @@ export interface Candidate {
     output: OutputChoice | null;
 }
 
-/** The channels of the system's devices that can be a sensor ('sensor') or an output ('output'), those a search names. */
+/** Whether a device is one of the system's virtual remotes (HmIP-RCV-50, HM-RCV-50): fifty keys that are no device in a room. */
+export const virtualRemote = (d: Device) => /^(HmIP|HM)-RCV-/.test(d.type);
+
+/**
+ * The channels of the system's devices that can be a sensor ('sensor') or an output ('output'),
+ * those a search names; the keys of the virtual remotes after the real devices.
+ */
 export function candidates(devices: Device[], what: 'sensor' | 'output', query: string): Candidate[] {
     const q = query.trim().toLowerCase();
     const out: Candidate[] = [];
-    for (const d of devices) {
+    for (const d of [...devices.filter((d) => !virtualRemote(d)), ...devices.filter(virtualRemote)]) {
         for (const c of d.channels) {
             const fits = what === 'sensor' ? (c.sensors?.length ?? 0) > 0 : !!c.output;
             if (!fits) continue;

@@ -198,3 +198,23 @@ func TestRefusalMemory(t *testing.T) {
 		t.Fatalf("with the clock set back: %+v", r)
 	}
 }
+
+// The last activation of a sensor is a step from inactive to active: a sensor that is active at
+// its first reading - a window open when the system starts - has none yet.
+func TestTheFirstReadingIsNoActivation(t *testing.T) {
+	a := harness.House()
+	w := harness.NewWorld(t, a)
+	w.Sensor(harness.Window, true)
+	w.Sensor(harness.Garden, true)
+	if s, g := sensorOf(t, w, harness.Window), sensorOf(t, w, harness.Garden); !s.Active || !s.LastActive.IsZero() || !g.Active || !g.LastActive.IsZero() {
+		t.Fatalf("after the first reading: %+v %+v", s, g)
+	}
+	w.Advance(time.Minute)
+	w.Sensor(harness.Window, false)
+	w.Sensor(harness.Window, true)
+	w.Sensor(harness.Garden, false)
+	w.Sensor(harness.Garden, true)
+	if s, g := sensorOf(t, w, harness.Window), sensorOf(t, w, harness.Garden); !s.LastActive.Equal(harness.Start.Add(time.Minute)) || !g.LastActive.Equal(harness.Start.Add(time.Minute)) {
+		t.Fatalf("after a step: %+v %+v", s, g)
+	}
+}

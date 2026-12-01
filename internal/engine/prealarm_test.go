@@ -463,7 +463,7 @@ func TestPrealarmFollowsTheFile(t *testing.T) {
 	a := w.Areas[0].Clone()
 	a.Sensors = a.Sensors[:len(a.Sensors)-1]
 	w.Areas[0] = a
-	must(t, w.Engine.Put(a))
+	must(t, w.Engine.Put(a, harness.User))
 	w.Hook(harness.Camera)
 	w.Sensor(harness.Garden, true)
 	if v := w.View(haus); v.Alarm != nil || len(v.Sensors) != 10 {

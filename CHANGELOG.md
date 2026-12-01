@@ -8,6 +8,16 @@
   after 10 minutes, then at doubling times up to every 2 hours. Any other entry - an alarm, a
   panic, an arming - writes the count before it. Home Assistant and HomeKit retry an arming the
   area's lite-rpc switch refuses; the log's 500 entries now keep the real events.
+- **"Settings changed" in the log names who changed them** on the page.
+- **The sensor picker lists the system's virtual remotes last:** the fifty keys of the HmIP and
+  BidCos virtual remotes come after the real devices.
+- **"Silence siren" only while something sounds or is lit:** an area without outputs, or whose
+  light duration runs on with nothing lit, shows "Acknowledge" alone after the alarm duration.
+- **"Last activation" of a sensor that is already active at its first reading** - a window left
+  open when the system starts - stays empty until the sensor closes and opens again; the walk test
+  is not fooled by it.
+- **The page's top bar is gone:** the navigation is the panel at the side; the `?nav=header`
+  switch for comparing the two is removed.
 
 ## [1.0.0-dev.2] - 2026-11-30
 

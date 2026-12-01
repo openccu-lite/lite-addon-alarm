@@ -2,10 +2,10 @@ import {expect, test, type Page} from '@playwright/test';
 
 import {alarmCount, api, expectAlarms, isPhone, place, quiet, report, SMOKE} from './house.js';
 
-// The page's navigation is the panel at the side (the kit's Sidebar; src/nav.ts chooses): inside
+// The page's navigation is the panel at the side (the kit's Sidebar): inside
 // the system's shell, whose own bar is on top, the page adds no second bar. The panel is 208 px
 // wide and folds to a rail of 44 px; below 768 px the rail is all that takes room and the panel
-// opens over the page. The bar on top stays one line of code away (e2e/header.spec.ts).
+// opens over the page.
 
 const PANEL = 208;
 const RAIL = 44;

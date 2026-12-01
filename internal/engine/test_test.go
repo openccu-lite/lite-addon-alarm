@@ -151,13 +151,13 @@ func TestOutputTestEnds(t *testing.T) {
 	a := w.Areas[0].Clone()
 	a.Outputs = a.Outputs[1:]
 	w.Areas[0] = a
-	must(t, w.Engine.Put(a))
+	must(t, w.Engine.Put(a, harness.User))
 	if w.Out.Acoustic(harness.Siren) {
 		t.Fatal("an output that left the file still sounds")
 	}
 	a = harness.House()
 	w.Areas[0] = a
-	must(t, w.Engine.Put(a))
+	must(t, w.Engine.Put(a, harness.User))
 	if testing5s(w, harness.Siren) || len(w.Out.Signals()) != 0 {
 		t.Fatal("the output came back tested")
 	}

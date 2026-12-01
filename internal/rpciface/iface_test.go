@@ -367,7 +367,7 @@ func TestACommandIsALiteRPCClients(t *testing.T) {
 	}
 
 	// with the area's switch the same client silences, disarms, acknowledges - and arms
-	if err := r.w.Engine.Put(allowed()); err != nil {
+	if err := r.w.Engine.Put(allowed(), harness.User); err != nil {
 		t.Fatal(err)
 	}
 	r.must("setValue", "area-haus:1", ParamSilence, true)
@@ -571,7 +571,7 @@ func TestAreasComeGoAndAreRenamed(t *testing.T) {
 
 	// a second area comes
 	garage := model.NewArea("garage", "Garage")
-	if err := r.w.Engine.Put(garage); err != nil {
+	if err := r.w.Engine.Put(garage, harness.User); err != nil {
 		t.Fatal(err)
 	}
 	r.drain()
@@ -587,7 +587,7 @@ func TestAreasComeGoAndAreRenamed(t *testing.T) {
 	}
 	// renamed: the address stays, the name follows; an area without a name is called by its key
 	garage = model.NewArea("garage", "Carport")
-	if err := r.w.Engine.Put(garage); err != nil {
+	if err := r.w.Engine.Put(garage, harness.User); err != nil {
 		t.Fatal(err)
 	}
 	r.drain()
@@ -615,7 +615,7 @@ func TestAreasComeGoAndAreRenamed(t *testing.T) {
 	nm.mu.Lock()
 	nm.fail = errors.New("503")
 	nm.mu.Unlock()
-	if err := r.w.Engine.Put(model.NewArea("keller", "Keller")); err != nil {
+	if err := r.w.Engine.Put(model.NewArea("keller", "Keller"), harness.User); err != nil {
 		t.Fatal(err)
 	}
 	r.drain()

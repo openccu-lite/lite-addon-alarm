@@ -135,9 +135,12 @@ describe('the alarm', () => {
         expect(m.furtherActivations(memory)).toBe(3);
     });
     it('can be silenced while it sounds or lights, and runs until its time is over', () => {
-        expect(m.canSilence(area({sounding: true}))).toBe(true);
-        expect(m.canSilence(area({lit: true}))).toBe(true);
-        expect(m.canSilence(area({sounding: true, silenced: true}))).toBe(false);
+        expect(m.canSilence(area({sounding: true, outputs: [output({acoustic: true})]}))).toBe(true);
+        expect(m.canSilence(area({lit: true, outputs: [output({optical: true})]}))).toBe(true);
+        expect(m.canSilence(area({sounding: true, silenced: true, outputs: [output({acoustic: true})]}))).toBe(false);
+        // the light duration runs on, but nothing is lit or sounds: "Acknowledge" alone
+        expect(m.canSilence(area({lit: true}))).toBe(false);
+        expect(m.canSilence(area({lit: true, outputs: [output()]}))).toBe(false);
         expect(m.canSilence(area())).toBe(false);
         expect(m.alarmRuns(area({status: 'TRIGGERED'}))).toBe(true);
         expect(m.alarmRuns(area({lit: true}))).toBe(true);
@@ -198,6 +201,13 @@ describe('the picker', () => {
         const out = m.candidates(devices, 'output', '');
         // a channel without a name has its device's, a device without one its address
         expect(out.map((c) => [c.channel, c.name, c.device])).toEqual([['HmIP-RF/B:3', 'B:3', 'HmIP-ASIR'], ['BidCos-RF/C:1', 'Taster', 'Taster · HM-PB']]);
+    });
+    it('lists the keys of the virtual remotes after the real devices', () => {
+        const key = (n: number) => ({address: `V:${n}`, type: 'KEY_TRANSCEIVER', sensors: [{datapoint: 'PRESS_SHORT', kind: 'panic', levels: [], active: []}]});
+        const remote: Device = {interface: 'HmIP-RF', address: 'V', name: 'Virtuelle Fernbedienung', type: 'HmIP-RCV-50', channels: [key(1), key(2)]};
+        const old: Device = {interface: 'BidCos-RF', address: 'W', name: 'BidCoS-RF', type: 'HM-RCV-50', channels: [key(3)]};
+        expect(m.candidates([remote, old, ...devices], 'sensor', '').map((c) => c.channel)).toEqual(['HmIP-RF/A:1', 'HmIP-RF/V:1', 'HmIP-RF/V:2', 'BidCos-RF/V:3']);
+        expect(m.virtualRemote(remote) && m.virtualRemote(old) && !m.virtualRemote(devices[0]!)).toBe(true);
     });
     it('searches names, types, rooms and addresses', () => {
         for (const q of ['haust', 'FLUR', 'swdo', 'shutter', ' A:1 ', 'kontakt']) expect(m.candidates(devices, 'sensor', q), q).toHaveLength(1);

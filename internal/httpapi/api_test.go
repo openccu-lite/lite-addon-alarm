@@ -474,6 +474,10 @@ func TestAreas(t *testing.T) {
 	if got := r.commits[len(r.commits)-1]; got != "anna: Changed the area Haus areas/haus.yaml" {
 		t.Fatalf("commit: %s", got)
 	}
+	// the log says who changed the settings
+	if log, _ := r.w.Engine.Log(haus, 1); len(log) != 1 || log[0].Event != engine.LogConfig || log[0].Source != "user:anna" {
+		t.Fatalf("the log: %+v", log)
+	}
 	// saved again as it is: nothing changes, nothing is committed
 	n := len(r.commits)
 	r.want(r.do("PUT", "/api/v1/areas/haus", body(house)), 200, "")

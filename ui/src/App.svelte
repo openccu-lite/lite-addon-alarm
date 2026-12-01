@@ -4,7 +4,7 @@
     // the number of the last and the addon answers when something happened - a state shows on
     // the page as it changes, without the page asking every second.
     import {onMount} from 'svelte';
-    import {Header, Notices, Sidebar, ThemeSwitch, type NavAction, type NavItem} from 'occulite-ui';
+    import {Notices, Sidebar, ThemeSwitch, type NavAction, type NavItem} from 'occulite-ui';
     import {i18n, t} from 'occulite-ui/i18n';
     import {NoticesStore} from 'occulite-ui/notices';
     import {cycleTheme, theme} from 'occulite-ui/theme';
@@ -20,7 +20,7 @@
     import {ApiError, del, get, message, post, put} from './api.js';
     import {docUrl} from './help.js';
     import {iconData} from './icons.js';
-    import {NAV_FOLDED_KEY, NAV_STORAGE_KEY, navigationOf, store, stored} from './nav.js';
+    import {NAV_FOLDED_KEY, store, stored} from './nav.js';
     import {blockersOf, errorText, levelLabel, openAlarms, reasonLabel, type AreaConfig, type Blocker, type Device, type Overview, type Problem, type SaveResult} from './model.js';
     import {parseRoute, routeHash, sameRoute, START, type Route} from './route.js';
 
@@ -202,9 +202,8 @@
         inPlace = false;
     });
 
-    // The navigation: the same places and the same group for the panel at the side and for the
-    // bar on top (nav.ts chooses). A place's address is its route, so a place opens in a new tab.
-    const navigation = navigationOf(location.search, stored(NAV_STORAGE_KEY));
+    // The navigation: the panel at the side (the kit's Sidebar). A place's address is its route,
+    // so a place opens in a new tab.
     let folded = $state(stored(NAV_FOLDED_KEY) === '1');
     const places = $derived<NavItem[]>([
         {id: 'dashboard', label: t('Overview'), icon: iconData('full'), href: routeHash({tab: 'dashboard', item: ''})},
@@ -225,29 +224,13 @@
     ]);
 </script>
 
-<div class="alm-app" data-navigation={navigation} lang={i18n.language}>
-    {#if navigation === 'sidebar'}
-        <!-- the panel at the side: inside the system's shell, whose own bar is on top, the page adds no second one -->
-        <Sidebar title="Alarm" items={places} bind:active={() => tab, go} navLabel="Alarm" actionItems={group} bind:folded onfoldchange={(f) => store(NAV_FOLDED_KEY, f ? '1' : '0')} testId="sidebar">
-            {#snippet foot()}
-                {#if !theme.followsShell}<ThemeSwitch theme={theme.choice} onclick={cycleTheme} />{/if}
-            {/snippet}
-        </Sidebar>
-    {:else}
-        <!-- the bar is homematic-manager's (the kit's Header): one flat line, the tabs as tall as the bar, the page's own items at the right -->
-        <Header title="Alarm" items={places} bind:active={() => tab, go} navLabel="Alarm" testId="header">
-            {#snippet actions()}
-                <button class="alm-alarm-badge" class:alm-alarm-badge-none={alarms === 0} onclick={() => go('dashboard')} disabled={alarms === 0} title={t('Alarms that are not acknowledged')} data-testid="alarm-badge">
-                    {t('{n} alarms', {n: alarms}, alarms)}
-                </button>
-                {#if version}<span class="hmm-header-text" title={t('Version {v}', {v: version})} data-testid="version">{t('Version {v}', {v: version})}</span>{/if}
-                <HelpLink topic="overview" />
-                {#if !theme.followsShell}
-                    <ThemeSwitch theme={theme.choice} onclick={cycleTheme} />
-                {/if}
-            {/snippet}
-        </Header>
-    {/if}
+<div class="alm-app" lang={i18n.language}>
+    <!-- the panel at the side: inside the system's shell, whose own bar is on top, the page adds no second one -->
+    <Sidebar title="Alarm" items={places} bind:active={() => tab, go} navLabel="Alarm" actionItems={group} bind:folded onfoldchange={(f) => store(NAV_FOLDED_KEY, f ? '1' : '0')} testId="sidebar">
+        {#snippet foot()}
+            {#if !theme.followsShell}<ThemeSwitch theme={theme.choice} onclick={cycleTheme} />{/if}
+        {/snippet}
+    </Sidebar>
     <div class="alm-body">
     {#if loadError}
         <div class="alm-banner" role="alert" data-testid="load-error">{t('The page could not reach the addon: {error}', {error: loadError})}</div>

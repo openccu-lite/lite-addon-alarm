@@ -150,7 +150,7 @@ func (m *machine) apply(ev Event, now time.Time) result {
 	case EvResume:
 		m.resume()
 	case EvConfig:
-		m.config(ev.Config)
+		m.config(ev.Config, ev.Source)
 	case EvTest:
 		err = m.test(ev.Channel, ev.Source)
 	case EvControl:
@@ -1010,10 +1010,12 @@ func (m *machine) sensor(datapoint string, value any) {
 	if !active {
 		m.st.Tripped = remove(m.st.Tripped, datapoint)
 	}
+	// the last activation is a step from inactive to active: a sensor that is active at its
+	// first reading - a window open when the system starts - was not seen becoming so
+	if rising && !first {
+		rt.last = m.now
+	}
 	if s.Kind == model.KindOutdoor {
-		if rising {
-			rt.last = m.now
-		}
 		m.outdoor(s, active, rising, first)
 		return
 	}
@@ -1021,7 +1023,6 @@ func (m *machine) sensor(datapoint string, value any) {
 		m.recheck()
 		return
 	}
-	rt.last = m.now
 	silent := m.cfg.Silent
 	switch s.Kind {
 	case model.KindHazard:
@@ -1400,7 +1401,7 @@ func (m *machine) prune() {
 	}
 }
 
-func (m *machine) config(cfg *model.Area) {
+func (m *machine) config(cfg *model.Area, src Source) {
 	if cfg == nil {
 		return
 	}
@@ -1433,6 +1434,6 @@ func (m *machine) config(cfg *model.Area) {
 		}
 	}
 	m.clamp()
-	m.entry(LogConfig, Source{}, "", nil, "")
+	m.entry(LogConfig, src, "", nil, "")
 	m.reassert()
 }

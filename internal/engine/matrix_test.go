@@ -251,7 +251,7 @@ func acts() []act {
 		}
 		a.Outputs = a.Outputs[1:]
 		w.Areas[0] = a
-		return w.Engine.Put(a)
+		return w.Engine.Put(a, harness.User)
 	})
 	return out
 }

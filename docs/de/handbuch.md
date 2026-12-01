@@ -92,7 +92,7 @@ Sind Melder nicht in Ordnung – offen, noch ohne Wert, mit offenem Sabotagekont
 
 ### <a id="alarm"></a>Der Alarm
 
-Während eines Alarms ist die Tafel rot und nennt die Art des Alarms (Einbruch, Sabotage, Panik, Gefahr), den Melder, der zuerst ausgelöst hat, und die Zeit. **Sirene stummschalten** stoppt Ton und Licht sofort, mit einem Tippen und ohne Rückfrage; der Bereich bleibt scharf und der Alarm vermerkt. **Unscharf** stoppt ebenfalls alles.
+Während eines Alarms ist die Tafel rot und nennt die Art des Alarms (Einbruch, Sabotage, Panik, Gefahr), den Melder, der zuerst ausgelöst hat, und die Zeit. **Sirene stummschalten** stoppt Ton und Licht sofort, mit einem Tippen und ohne Rückfrage; der Bereich bleibt scharf und der Alarm vermerkt. Es steht nur da, solange ein Signalgeber tönt oder leuchtet; sonst hat die Tafel **Bestätigen** allein. **Unscharf** stoppt ebenfalls alles.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/dashboard-alarm-dark.png"><img alt="Ein Bereich im Alarm" src="../screenshots/de/dashboard-alarm.png"></picture>
 
@@ -171,7 +171,7 @@ Sabotagekontakt, Erreichbarkeit und Batterie jedes Geräts, das in einem Bereich
 
 ### <a id="walk-test"></a>Der Gehtest
 
-Gehen Sie durch das Haus, öffnen Sie jede Tür und jedes Fenster, gehen Sie an jedem Melder vorbei und beobachten Sie die Spalte **Letzte Auslösung**: sie zeigt, wie lange es her ist, dass jeder Melder zuletzt ausgelöst hat. Ein Melder, dessen Zeit sich nicht ändert, hat nicht gemeldet.
+Gehen Sie durch das Haus, öffnen Sie jede Tür und jedes Fenster, gehen Sie an jedem Melder vorbei und beobachten Sie die Spalte **Letzte Auslösung**: sie zeigt, wie lange es her ist, dass jeder Melder zuletzt ausgelöst hat. Ein Melder, dessen Zeit sich nicht ändert, hat nicht gemeldet. Ein Melder, der schon aktiv ist, wenn das System ihn zum ersten Mal liest – ein offen gelassenes Fenster –, zeigt keine Zeit, bis er sich schließt und wieder öffnet.
 
 ## <a id="outputs"></a>Signalgeber
 

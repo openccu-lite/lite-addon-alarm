@@ -213,7 +213,7 @@ angesprochen.
 | `output_failed`, `output_ok` | ein Befehl an einen Signalgeber ist fehlgeschlagen; der Signalgeber antwortet wieder |
 | `output_test` | jemand hat einen Signalgeber auf der Seite getestet: fünf Sekunden an, nur solange der Bereich unscharf ist und kein Alarm läuft |
 | `resumed`, `state_lost` | ein Start; ein Start ohne lesbaren Zustand |
-| `config_changed` | die Datei des Bereichs hat sich geändert |
+| `config_changed` | die Datei des Bereichs hat sich geändert, mit dem, der sie auf der Seite geändert hat |
 | `prealarm` | ein Voralarm hat begonnen, mit dem Außenmelder |
 | `prealarm_over` | die Zeit des Voralarms ist vorbei |
 | `prealarm_escalated` | die Außenmelder wurden zum Einbruchalarm, mit dem Melder und dem Grund: ein zweiter Außenmelder im Zeitfenster, oder einer so lange aktiv wie angegeben |

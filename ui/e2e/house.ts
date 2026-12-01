@@ -84,18 +84,17 @@ export async function quiet() {
         .toBe(true);
 }
 
-// The navigation is the panel at the side or the bar on top (src/nav.ts); what a test needs of it
-// is the same in both.
+// The navigation is the panel at the side (the kit's Sidebar).
 
-/** A place of the navigation: the panel's entry or the bar's tab. */
-export const place = (page: Page | FrameLocator, id: string): Locator => page.locator(`[data-nav="${id}"], #tab-${id}`);
+/** A place of the navigation: the panel's entry. */
+export const place = (page: Page | FrameLocator, id: string): Locator => page.locator(`[data-nav="${id}"]`);
 
 /** What an entry of the navigation says: its text, or - folded to its icon - its name. */
 const said = (entry: Locator) => entry.evaluate((el) => el.getAttribute('aria-label') ?? (el.textContent ?? '').replace(/\s+/g, ' ').trim());
 
 /** The names of the places, in order. */
 export async function placeNames(page: Page): Promise<string[]> {
-    const all = await page.locator('[data-nav], [role=tab]').all();
+    const all = await page.locator('[data-nav]').all();
     return Promise.all(all.map(said));
 }
 
@@ -109,16 +108,11 @@ export async function expectAlarms(page: Page, text: string) {
     await expect.poll(async () => ((await alarmCount(page).count()) ? said(alarmCount(page)) : '')).toContain(text);
 }
 
-/** The count of alarms that are not acknowledged: the panel's entry (there only while one is), or the bar's badge (hidden while none is). */
-export const alarmCount = (page: Page): Locator => page.locator('[data-action=alarms], [data-testid=alarm-badge]');
+/** The count of alarms that are not acknowledged: the panel's entry, there only while one is. */
+export const alarmCount = (page: Page): Locator => page.locator('[data-action=alarms]');
 
 /** The page once it has the addon's answer. */
 export const loaded = (page: Page): Locator => page.locator('main[data-loaded]');
-
-/** The bar on top instead of the panel at the side, for this test's pages. */
-export async function withHeader(page: Page) {
-    await page.addInitScript(() => localStorage.setItem('alarm.nav', 'header'));
-}
 
 /** An area's panel on the dashboard. */
 export const card = (page: Page, key: string): Locator => page.getByTestId(`area-${key}`);

@@ -88,7 +88,7 @@ When sensors are not in order - open, without a value yet, their tamper contact 
 
 ### <a id="alarm"></a>The alarm
 
-During an alarm the panel is red and names the kind of alarm (intrusion, tamper, panic, hazard), the sensor that raised it first and the time. **Silence siren** stops sound and light at once, with one tap and no question; the area stays armed and the alarm stays noted. **Disarm** stops everything as well.
+During an alarm the panel is red and names the kind of alarm (intrusion, tamper, panic, hazard), the sensor that raised it first and the time. **Silence siren** stops sound and light at once, with one tap and no question; the area stays armed and the alarm stays noted. It is offered only while an output sounds or is lit; otherwise the panel has **Acknowledge** alone. **Disarm** stops everything as well.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/en/dashboard-alarm-dark.png"><img alt="An area in alarm" src="../screenshots/en/dashboard-alarm.png"></picture>
 
@@ -167,7 +167,7 @@ Tamper contact, reachability and battery of every device that has a sensor or an
 
 ### <a id="walk-test"></a>The walk test
 
-Walk through the house, open each door and window and pass each detector, and watch the column **Last activation**: it shows how long ago each sensor last became active. A sensor whose time does not change did not report.
+Walk through the house, open each door and window and pass each detector, and watch the column **Last activation**: it shows how long ago each sensor last became active. A sensor whose time does not change did not report. A sensor that is already active when the system first reads it - a window left open - shows no time until it closes and opens again.
 
 ## <a id="outputs"></a>Outputs
 

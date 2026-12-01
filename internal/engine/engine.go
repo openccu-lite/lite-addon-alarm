@@ -324,9 +324,9 @@ func (e *Engine) OutputResult(channel string, err error) {
 	e.all(Event{Kind: EvOutput, Channel: channel, Err: msg})
 }
 
-// Put adds an area or replaces its file. A running state is kept: sensors that are gone leave
-// it, outputs that are gone are stopped.
-func (e *Engine) Put(a *model.Area) error {
+// Put adds an area or replaces its file; src is who changed it, for the log. A running state is
+// kept: sensors that are gone leave it, outputs that are gone are stopped.
+func (e *Engine) Put(a *model.Area, src Source) error {
 	a = a.Clone()
 	if err := a.Check(); err != nil {
 		return err
@@ -347,7 +347,7 @@ func (e *Engine) Put(a *model.Area) error {
 		return err
 	}
 	if s := e.areas[a.Key]; s != nil {
-		e.run(s, Event{Kind: EvConfig, Config: a}, e.clk.Now())
+		e.run(s, Event{Kind: EvConfig, Config: a, Source: src}, e.clk.Now())
 	} else {
 		e.start(a)
 	}
