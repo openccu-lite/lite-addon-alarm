@@ -42,17 +42,17 @@ a siren. Each step names the section with the details.
    the house is armed at full protection, it switches the outputs marked "at a pre-alarm" on - a
    light inside, later perhaps an announcement. A camera that calls an address is added with **Add a
    camera (webhook)**. See [The pre-alarm](#prealarm).
-5. **A message as the alarm.** No siren yet: install the addon **Notify**, then the Areas page shows
-   the rules to set up there - for the beginning "an alarm, with the sensor that raised it"
-   (`ALARM_SENSOR`) and, for the outside, "a pre-alarm" (`PREALARM`). In Notify make each a
-   datapoint rule for the device `area-haus` of the interface **Alarm**. See
+5. **A message as the alarm.** No siren yet: install the addon **Notify** and add a channel there,
+   then the Areas page offers the rules ready-made - for the beginning "an alarm, with its kind and
+   the sensor that raised it" and, for the outside, "a pre-alarm". **Set up in Notify** opens the
+   rule there filled in; only choose the channels and save. See
    [Notifications](#notifications).
 6. **Try it.** On **Sensors** walk through the house: open each door and window, pass each detector
    and watch **Last activation** (the walk test). Then arm **Full protection** on the dashboard, wait
    for the exit delay, open the front door and let the entry delay run out: the alarm, and the
    message on your phone. **Disarm**, then **Acknowledge** the alarm memory.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/en/notify-dark.png"><img alt="The rules for Notify on the Areas page" src="../screenshots/en/notify.png"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/en/notify-dark.png"><img alt="The ready-made rules for Notify on the Areas page" src="../screenshots/en/notify.png"></picture>
 
 A siren, a light or an MP3 player is added on **Outputs** when you want one; **Test** tries it for five
 seconds.
@@ -295,18 +295,22 @@ Who may read and write at all is the system's: a credential that may read device
 
 ### <a id="notifications"></a>Notifications
 
-The alarm system sends no messages itself. The addon **Notify** does - by Pushover, Telegram, email and more - and it reads an area's datapoints like any device's: a *datapoint rule* in Notify on a datapoint of the area's device makes the message. When Notify is installed, the Areas page lists the areas' devices and these rules:
+The alarm system sends no messages itself. The addon **Notify** does - by Pushover, Telegram, email and more - and it reads an area's datapoints like any device's: a *datapoint rule* in Notify on a datapoint of the area's device makes the message.
 
-| A message for | Datapoint | Condition | Priority | Also when it is over |
-| --- | --- | --- | --- | --- |
-| an alarm, with the sensor that raised it | `ALARM_SENSOR` | is not equal to nothing (leave the value empty) | high | yes: the message closes when the alarm is acknowledged |
-| an alarm, without the sensor | `ALARM` | is true | high | yes |
-| a panic alarm only | `ALARM_KIND` | is equal to 3 (1 intrusion, 2 tamper, 4 hazard) | high | yes |
-| armed or disarmed | `STATE` | is equal to 3 (full protection), 2 (perimeter) or 0 (disarmed) | normal | no |
-| a window left open | `READY` | is false, for longer than a time you choose | normal | yes |
-| a pre-alarm: somebody outside while nobody is home | `PREALARM` | is true | normal | yes |
+When Notify is installed, the Areas page offers these rules ready-made. **Set up in Notify** opens the rule's form in Notify, filled in with the datapoint, the condition, the text, the priority and a name; there you only choose the channels the message goes to and save. With several areas you choose above the list which one the rules are for. The buttons need Notify 0.2.0 or later; the page names an older one and asks for the update.
 
-In Notify: a new rule of the kind "datapoint", the interface **Alarm**, the device `area-<key>` with its channel 1, the datapoint and the condition from the table, and the channels the message goes to. For an alarm let the rule ignore the quiet hours.
+| A message for | Datapoint | Condition | The message says | Priority | Also when it is over |
+| --- | --- | --- | --- | --- | --- |
+| an alarm, with its kind and the sensor that raised it | `ALARM` | is true | "Intrusion: front door" - the kind from `ALARM_KIND`, the sensor from `ALARM_SENSOR` | high, during the quiet hours too | yes: the message closes when the alarm is acknowledged |
+| a panic alarm only | `ALARM_KIND` | is equal to `PANIC` | "Panic: panic button" | high, during the quiet hours too | yes |
+| a tamper alarm only | `ALARM_KIND` | is equal to `TAMPER` | "Tamper: bathroom window" | high, during the quiet hours too | yes |
+| armed or disarmed (three rules) | `STATE` | is equal to `ARMED_FULL`, `ARMED_PERIMETER` or `DISARMED` | "Armed: full protection", "Armed: perimeter", "Disarmed" | normal | no |
+| a window left open | `READY` | is false for ten minutes (the time can be changed in Notify) | "Not ready: 2 sensors open" - the number from `OPEN_SENSORS` | normal | yes |
+| a pre-alarm: somebody outside while nobody is home | `PREALARM` | is true | "Pre-alarm" | normal | yes |
+
+Each of these rules reports every time - an alarm five minutes after the last one is an alarm - and its message leads to the alarm system in the system's interface when Notify's settings hold the system's address. "A panic alarm only" and "a tamper alarm only" are meant for channels that are not to get every alarm; together with the first rule to the same channel the message would come twice. After an alarm that ran out or was acknowledged while the area stays armed, the rule for "armed" reports the state once more.
+
+By hand it works the same way: in Notify a new rule of the kind "datapoint", the interface **Alarm**, the device `area-<key>` with its channel 1, the datapoint and the condition from the table, and the channels.
 
 A sensor that cannot be reached and a low battery are service messages of the devices themselves; Notify has a rule of its own for those. Without Notify a program can send a message as well: with `ALARM` as its trigger.
 

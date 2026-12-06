@@ -1091,34 +1091,132 @@ const CATEGORIES: Record<string, LogCategory> = {
 };
 
 /**
- * A rule for the addon that sends messages: a condition on one datapoint of an area's device
- * (the interface "Alarm"), with what the message is about, how urgent it is, and whether the
- * rule also says when it is over.
+ * A rule for the addon that sends messages (lite-addon-notify): a condition on one datapoint of
+ * an area's device (the interface "Alarm"), what the message says, how urgent it is, and whether
+ * the rule also says when it is over. The page hands it to Notify's form ready-made; the user
+ * only chooses the channels there.
  */
 export interface NotifyRule {
     id: string;
-    /** What the rule is for: "An alarm, with the sensor that raised it". */
+    /** What the rule is for, as the page lists it: "An alarm, with its kind and the sensor". */
     what: string;
+    /** The rule's name in Notify, after the area's: "Alarm". */
+    name: string;
     datapoint: string;
-    /** The condition in words, as the rule's form says it. */
+    /** Notify's operators: true, false, or equal to an entry of the datapoint's list. */
+    op: 'true' | 'false' | 'eq';
+    value?: string;
+    /** Only after the condition held for that many seconds. */
+    for_s?: number;
+    /** The condition in words. */
     condition: string;
+    /**
+     * What the message says, in the page's language. {KEY} is another datapoint of the area's
+     * device when the rule fires, {KEY|A=x} with a word for its value (Notify's placeholders).
+     */
+    label: string;
     priority: 'high' | 'normal';
     /** Also say when it is over - an alarm's message closes when the alarm is acknowledged. */
     resolved: boolean;
+    /** An alarm: sent during Notify's quiet hours too. */
+    urgent: boolean;
 }
 
-/** The rules the page proposes, most wanted first. Each is one datapoint rule in Notify. */
+/** The rules the page offers, most wanted first. Each is one datapoint rule in Notify. */
 export function notifyRules(t: T): NotifyRule[] {
+    const sensor = `{ALARM_SENSOR|=${t('no sensor named')}}`;
+    const kinds = `{ALARM_KIND|INTRUSION=${t('Intrusion')}|TAMPER=${t('Tamper')}|PANIC=${t('Panic')}|HAZARD=${t('Hazard')}|NONE=${t('Alarm')}}`;
+    const alarm = {priority: 'high', resolved: true, urgent: true} as const;
+    const state = {priority: 'normal', resolved: false, urgent: false} as const;
     return [
-        {id: 'alarm', what: t('An alarm, with the sensor that raised it'), datapoint: 'ALARM_SENSOR', condition: t('is not equal to (nothing: leave the value empty)'), priority: 'high', resolved: true},
-        {id: 'alarm-plain', what: t('An alarm, without the sensor'), datapoint: 'ALARM', condition: t('is true'), priority: 'high', resolved: true},
-        {id: 'panic', what: t('A panic alarm only'), datapoint: 'ALARM_KIND', condition: t('is equal to {value}', {value: 3}), priority: 'high', resolved: true},
-        {id: 'full', what: t('Armed: full protection'), datapoint: 'STATE', condition: t('is equal to {value}', {value: 3}), priority: 'normal', resolved: false},
-        {id: 'perimeter', what: t('Armed: perimeter'), datapoint: 'STATE', condition: t('is equal to {value}', {value: 2}), priority: 'normal', resolved: false},
-        {id: 'disarmed', what: t('Disarmed'), datapoint: 'STATE', condition: t('is equal to {value}', {value: 0}), priority: 'normal', resolved: false},
-        {id: 'not-ready', what: t('Not ready for longer than a time you choose (a window left open)'), datapoint: 'READY', condition: t('is false'), priority: 'normal', resolved: true},
-        {id: 'prealarm', what: t('A pre-alarm: somebody outside while nobody is home'), datapoint: 'PREALARM', condition: t('is true'), priority: 'normal', resolved: true},
+        {id: 'alarm', what: t('An alarm, with its kind and the sensor that raised it'), name: t('Alarm'), datapoint: 'ALARM', op: 'true', condition: t('is true'), label: `${kinds}: ${sensor}`, ...alarm},
+        {id: 'panic', what: t('A panic alarm only'), name: t('Panic alarm'), datapoint: 'ALARM_KIND', op: 'eq', value: 'PANIC', condition: t('is equal to {value}', {value: 'PANIC'}), label: `${t('Panic')}: ${sensor}`, ...alarm},
+        {id: 'tamper', what: t('A tamper alarm only'), name: t('Tamper alarm'), datapoint: 'ALARM_KIND', op: 'eq', value: 'TAMPER', condition: t('is equal to {value}', {value: 'TAMPER'}), label: `${t('Tamper')}: ${sensor}`, ...alarm},
+        {id: 'full', what: t('Armed: full protection'), name: t('Full protection'), datapoint: 'STATE', op: 'eq', value: 'ARMED_FULL', condition: t('is equal to {value}', {value: 'ARMED_FULL'}), label: t('Armed: full protection'), ...state},
+        {id: 'perimeter', what: t('Armed: perimeter'), name: t('Perimeter'), datapoint: 'STATE', op: 'eq', value: 'ARMED_PERIMETER', condition: t('is equal to {value}', {value: 'ARMED_PERIMETER'}), label: t('Armed: perimeter'), ...state},
+        {id: 'disarmed', what: t('Disarmed'), name: t('Disarmed'), datapoint: 'STATE', op: 'eq', value: 'DISARMED', condition: t('is equal to {value}', {value: 'DISARMED'}), label: t('Disarmed'), ...state},
+        {
+            id: 'not-ready',
+            what: t('Not ready for ten minutes (a window left open); the time can be changed in Notify'),
+            name: t('Not ready'),
+            datapoint: 'READY',
+            op: 'false',
+            for_s: 600,
+            condition: t('is false for {time}', {time: span(600, t)}),
+            label: t('Not ready: {n} sensors open', {n: '{OPEN_SENSORS}'}),
+            priority: 'normal',
+            resolved: true,
+            urgent: false,
+        },
+        {id: 'prealarm', what: t('A pre-alarm: somebody outside while nobody is home'), name: t('Pre-alarm'), datapoint: 'PREALARM', op: 'true', condition: t('is true'), label: t('Pre-alarm'), priority: 'normal', resolved: true, urgent: false},
     ];
+}
+
+/** Notify's page, and the view of the system's shell that shows it. */
+export const NOTIFY_PAGE = '/addons/notify/';
+export const NOTIFY_NAV = '/nav/notify';
+/** Where a page inside the shell leaves a rule for Notify: the shell gives a frame no hash. */
+export const NOTIFY_HANDOVER = 'notify.rule-new';
+/** The first version of Notify that takes a rule made ready by a link. */
+export const NOTIFY_MIN = '0.2.0';
+/** Where the messages of an area's rules lead: the alarm system in the system's shell. */
+export const ALARM_NAV = '/nav/alarm';
+
+/**
+ * A rule for an area as Notify's link takes it (`#rule-new?…`): the datapoint, the condition,
+ * the text, the name, how it is delivered. Every rule reports every time - an alarm five minutes
+ * after the last one is an alarm.
+ */
+export function notifyQuery(rule: NotifyRule, area: {key: string; name: string}): string {
+    const q = new URLSearchParams({interface: 'Alarm', address: areaDevice(area.key), key: rule.datapoint, op: rule.op});
+    if (rule.value !== undefined) q.set('value', rule.value);
+    if (rule.for_s) q.set('for_s', String(rule.for_s));
+    q.set('label', rule.label);
+    q.set('link', ALARM_NAV);
+    q.set('name', `${area.name}: ${rule.name}`.slice(0, 64));
+    q.set('priority', rule.priority);
+    q.set('resolved', rule.resolved ? '1' : '0');
+    q.set('every_time', '1');
+    if (rule.urgent) q.set('ignore_quiet', '1');
+    return q.toString();
+}
+
+/** The link that opens Notify's rule form with the rule filled in, on Notify's page by itself. */
+export function notifyLink(rule: NotifyRule, area: {key: string; name: string}): string {
+    return `${NOTIFY_PAGE}#rule-new?${notifyQuery(rule, area)}`;
+}
+
+/**
+ * Whether the installed Notify takes a rule from a link: true from NOTIFY_MIN on, false below,
+ * undefined when its version is not known (it does not answer, or the user may not ask it).
+ * A build without a release number (0.0.0-…) is a development build and takes it.
+ */
+export function notifySupports(version: string | undefined): boolean | undefined {
+    const m = /^(\d+)\.(\d+)\.(\d+)/.exec(version ?? '');
+    if (!m) return undefined;
+    const have = [Number(m[1]), Number(m[2]), Number(m[3])];
+    if (have.every((n) => n === 0)) return true;
+    const want = NOTIFY_MIN.split('.').map(Number);
+    for (let i = 0; i < 3; i++) if (have[i] !== want[i]) return have[i]! > want[i]!;
+    return true;
+}
+
+/**
+ * Opens Notify's rule form for a rule. Inside the system's shell the rule is left in the session
+ * storage and the shell shows Notify (true: the caller's link must not be followed); on the page
+ * by itself the link is the way (false).
+ */
+export function handOver(query: string, win: Pick<Window, 'top' | 'self' | 'sessionStorage' | 'location'> = window): boolean {
+    try {
+        const top = win.top;
+        if (!top || top === win.self || top.location.origin !== win.location.origin) return false;
+        win.sessionStorage.setItem(NOTIFY_HANDOVER, '?' + query);
+        top.location.assign(NOTIFY_NAV);
+        return true;
+    } catch {
+        // a frame of another origin, or no session storage: the link
+        return false;
+    }
 }
 
 /** An area's device on the interface "Alarm", as a rule's form asks for it. */

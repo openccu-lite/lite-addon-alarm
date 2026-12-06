@@ -45,18 +45,18 @@ einer Sirene. Jeder Schritt nennt den Abschnitt mit den Einzelheiten.
    Solange das Haus im Vollschutz scharf ist, schaltet er die Signalgeber mit „bei Voralarm“ ein –
    ein Licht drinnen, später vielleicht eine Ansage. Eine Kamera, die eine Adresse aufruft, kommt
    mit **Kamera (Webhook) hinzufügen** dazu. Siehe [Der Voralarm](#prealarm).
-5. **Eine Nachricht als Alarm.** Noch keine Sirene: das Addon **Notify** installieren, dann zeigt
-   die Seite Bereiche die Regeln, die dort anzulegen sind – für den Anfang „ein Alarm, mit dem
-   Melder, der ihn auslöste“ (`ALARM_SENSOR`) und, für draußen, „ein Voralarm“ (`PREALARM`). In
-   Notify jede als Datenpunkt-Regel für das Gerät `area-haus` der Schnittstelle **Alarm** anlegen.
-   Siehe [Benachrichtigungen](#notifications).
+5. **Eine Nachricht als Alarm.** Noch keine Sirene: das Addon **Notify** installieren und dort
+   einen Kanal anlegen, dann bietet die Seite Bereiche die Regeln fertig an – für den Anfang „ein
+   Alarm, mit seiner Art und dem Melder, der ihn ausgelöst hat“ und, für draußen, „ein Voralarm“.
+   **In Notify einrichten** öffnet die Regel dort ausgefüllt; nur noch die Kanäle wählen und
+   speichern. Siehe [Benachrichtigungen](#notifications).
 6. **Ausprobieren.** Unter **Melder** durch das Haus gehen: jede Tür und jedes Fenster öffnen, an
    jedem Melder vorbeigehen und **Letzte Auslösung** beobachten (der Gehtest). Dann in der Übersicht
    **Vollschutz** scharf schalten, die Ausgangsverzögerung abwarten, die Haustür öffnen und die
    Eingangsverzögerung ablaufen lassen: der Alarm, und die Nachricht auf dem Telefon. **Unscharf**
    schalten, dann den Alarmspeicher **bestätigen**.
 
-<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/notify-dark.png"><img alt="Die Regeln für Notify auf der Seite Bereiche" src="../screenshots/de/notify.png"></picture>
+<picture><source media="(prefers-color-scheme: dark)" srcset="../screenshots/de/notify-dark.png"><img alt="Die fertigen Regeln für Notify auf der Seite Bereiche" src="../screenshots/de/notify.png"></picture>
 
 Eine Sirene, ein Licht oder ein MP3-Player kommt unter **Signalgeber** dazu, wenn Sie einen möchten;
 **Testen** probiert ihn fünf Sekunden lang aus.
@@ -299,18 +299,22 @@ Wer überhaupt lesen und schreiben darf, bestimmt das System: ein Zugang, der Ge
 
 ### <a id="notifications"></a>Benachrichtigungen
 
-Die Alarmanlage sendet selbst keine Nachrichten. Das tut das Addon **Notify** – per Pushover, Telegram, E-Mail und mehr –, und es liest die Datenpunkte eines Bereichs wie die jedes Geräts: eine *Datenpunkt-Regel* in Notify auf einen Datenpunkt des Bereichsgeräts macht die Nachricht. Ist Notify installiert, nennt die Seite Bereiche die Geräte der Bereiche und diese Regeln:
+Die Alarmanlage sendet selbst keine Nachrichten. Das tut das Addon **Notify** – per Pushover, Telegram, E-Mail und mehr –, und es liest die Datenpunkte eines Bereichs wie die jedes Geräts: eine *Datenpunkt-Regel* in Notify auf einen Datenpunkt des Bereichsgeräts macht die Nachricht.
 
-| Eine Nachricht für | Datenpunkt | Bedingung | Priorität | Auch wenn es vorbei ist |
-| --- | --- | --- | --- | --- |
-| einen Alarm, mit dem Melder, der ihn ausgelöst hat | `ALARM_SENSOR` | ist ungleich nichts (den Wert leer lassen) | hoch | ja: die Nachricht schließt sich, wenn der Alarm bestätigt wird |
-| einen Alarm, ohne den Melder | `ALARM` | ist wahr | hoch | ja |
-| nur einen Panikalarm | `ALARM_KIND` | ist gleich 3 (1 Einbruch, 2 Sabotage, 4 Gefahr) | hoch | ja |
-| scharf oder unscharf geschaltet | `STATE` | ist gleich 3 (Vollschutz), 2 (Hüllschutz) oder 0 (unscharf) | normal | nein |
-| ein Fenster blieb offen | `READY` | ist falsch, länger als eine Zeit Ihrer Wahl | normal | ja |
-| ein Voralarm: jemand draußen, während niemand zu Hause ist | `PREALARM` | ist wahr | normal | ja |
+Ist Notify installiert, bietet die Seite Bereiche diese Regeln fertig an. **In Notify einrichten** öffnet in Notify das Formular der Regel, ausgefüllt mit Datenpunkt, Bedingung, Text, Priorität und Namen; dort wählen Sie nur noch die Kanäle, an die die Nachricht geht, und speichern. Gibt es mehrere Bereiche, wählen Sie über der Liste, für welchen die Regeln sind. Die Schaltflächen brauchen Notify 0.2.0 oder neuer; ein älteres nennt die Seite und bittet um das Update.
 
-In Notify: eine neue Regel der Art „Datenpunkt“, die Schnittstelle **Alarm**, das Gerät `area-<Schlüssel>` mit seinem Kanal 1, Datenpunkt und Bedingung aus der Tabelle, und die Kanäle, an die die Nachricht geht. Für einen Alarm lassen Sie die Regel die Ruhezeiten übergehen.
+| Eine Nachricht für | Datenpunkt | Bedingung | Die Nachricht sagt | Priorität | Auch wenn es vorbei ist |
+| --- | --- | --- | --- | --- | --- |
+| einen Alarm, mit seiner Art und dem Melder, der ihn ausgelöst hat | `ALARM` | ist wahr | „Einbruch: Haustür“ – die Art aus `ALARM_KIND`, der Melder aus `ALARM_SENSOR` | hoch, auch in den Ruhezeiten | ja: die Nachricht schließt sich, wenn der Alarm bestätigt wird |
+| nur einen Panikalarm | `ALARM_KIND` | ist gleich `PANIC` | „Panik: Paniktaste“ | hoch, auch in den Ruhezeiten | ja |
+| nur einen Sabotagealarm | `ALARM_KIND` | ist gleich `TAMPER` | „Sabotage: Fenster Bad“ | hoch, auch in den Ruhezeiten | ja |
+| scharf oder unscharf geschaltet (drei Regeln) | `STATE` | ist gleich `ARMED_FULL`, `ARMED_PERIMETER` oder `DISARMED` | „Scharf geschaltet: Vollschutz“, „Scharf geschaltet: Hüllschutz“, „Unscharf“ | normal | nein |
+| ein Fenster blieb offen | `READY` | ist falsch seit zehn Minuten (die Zeit lässt sich in Notify ändern) | „Nicht bereit: 2 Melder offen“ – die Zahl aus `OPEN_SENSORS` | normal | ja |
+| ein Voralarm: jemand draußen, während niemand zu Hause ist | `PREALARM` | ist wahr | „Voralarm“ | normal | ja |
+
+Jede dieser Regeln meldet jedes Mal – ein Alarm fünf Minuten nach dem letzten ist ein Alarm –, und ihre Nachricht führt zur Alarmanlage in der Oberfläche des Systems, wenn in Notifys Einstellungen die Adresse des Systems steht. „Nur ein Panikalarm“ und „nur ein Sabotagealarm“ sind für Kanäle gedacht, die nicht jeden Alarm bekommen sollen; zusammen mit der ersten Regel an denselben Kanal käme die Nachricht doppelt. Nach einem Alarm, der abgelaufen oder bestätigt ist, während der Bereich scharf bleibt, meldet die Regel für „scharf geschaltet“ den Zustand noch einmal.
+
+Von Hand geht es ebenso: in Notify eine neue Regel der Art „Datenpunkt“, die Schnittstelle **Alarm**, das Gerät `area-<Schlüssel>` mit seinem Kanal 1, Datenpunkt und Bedingung aus der Tabelle, und die Kanäle.
 
 Ein nicht erreichbarer Melder und eine schwache Batterie sind Servicemeldungen der Geräte selbst; dafür hat Notify eine eigene Regel. Ohne Notify kann auch ein Programm eine Nachricht senden: mit `ALARM` als Auslöser.
 

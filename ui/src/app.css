@@ -1267,27 +1267,75 @@ button.alm-danger {
 }
 
 .alm-notify-rules {
-    width: 100%;
     margin: 8px 0;
-    border-collapse: collapse;
-    font-size: var(--hmm-font-size-grid, 12px);
+    padding: 0;
+    list-style: none;
+    border-top: 1px solid var(--hmm-border-muted);
 }
 
-.alm-notify-rules th,
-.alm-notify-rules td {
-    padding: 5px 8px;
+.alm-notify-rules li {
+    display: flex;
+    align-items: center;
+    gap: 6px 16px;
+    padding: 7px 0;
     border-bottom: 1px solid var(--hmm-border-muted);
-    text-align: left;
-    vertical-align: top;
 }
 
-.alm-notify-rules th {
-    color: var(--hmm-fg-muted);
-    font-weight: 600;
+.alm-notify-what {
+    display: flex;
+    flex: 1 1 16rem;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
 }
 
-.alm-notify-device {
+.alm-notify-how {
+    font-size: var(--hmm-font-size-grid, 12px);
+    overflow-wrap: anywhere;
+}
+
+/* a link that is a button: the same box whether Notify takes the rule or not */
+.alm-notify-setup {
+    flex: 0 0 auto;
+    box-sizing: border-box;
+    min-width: 11.5rem;
+    text-align: center;
+    text-decoration: none;
     white-space: nowrap;
+}
+
+a.alm-notify-setup {
+    display: inline-block;
+    color: inherit;
+}
+
+.alm-notify-area {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 8px 0 0;
+}
+
+.alm-notify-area select {
+    min-width: 0;
+    max-width: 100%;
+}
+
+.alm-notify-old {
+    margin: 8px 0;
+    padding: 6px 10px;
+    border-left: 3px solid var(--hmm-warn, #b7791f);
+    background: var(--hmm-bg-sunken, transparent);
+}
+
+@media (max-width: 40rem) {
+    .alm-notify-rules li {
+        flex-wrap: wrap;
+    }
+
+    .alm-notify-setup {
+        flex: 1 1 100%;
+    }
 }
 
 /* the areas */

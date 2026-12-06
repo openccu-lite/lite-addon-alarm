@@ -433,11 +433,53 @@ describe('the log', () => {
         expect(text('refused', {detail: 'test: only while disarmed and no alarm is running', sensors: ['Sirene']})).toBe('Test refused - only while disarmed and no alarm is running: Sirene');
         // the rules for the addon that sends messages: one datapoint of the area's device each
         const rules = m.notifyRules(t);
-        expect(rules.map((r) => r.id)).toEqual(['alarm', 'alarm-plain', 'panic', 'full', 'perimeter', 'disarmed', 'not-ready', 'prealarm']);
-        expect(rules.at(-1)).toMatchObject({datapoint: 'PREALARM', condition: 'is true', resolved: true});
-        expect(rules[0]).toMatchObject({datapoint: 'ALARM_SENSOR', priority: 'high', resolved: true});
-        expect(rules.find((r) => r.id === 'full')).toMatchObject({datapoint: 'STATE', condition: 'is equal to 3', resolved: false});
+        expect(rules.map((r) => r.id)).toEqual(['alarm', 'panic', 'tamper', 'full', 'perimeter', 'disarmed', 'not-ready', 'prealarm']);
+        expect(rules.at(-1)).toMatchObject({datapoint: 'PREALARM', op: 'true', condition: 'is true', resolved: true, urgent: false});
+        // an alarm says its kind in the page's words and the sensor, and is sent in the quiet hours too
+        expect(rules[0]).toMatchObject({datapoint: 'ALARM', op: 'true', priority: 'high', resolved: true, urgent: true, label: '{ALARM_KIND|INTRUSION=Intrusion|TAMPER=Tamper|PANIC=Panic|HAZARD=Hazard|NONE=Alarm}: {ALARM_SENSOR|=no sensor named}'});
+        expect(rules.find((r) => r.id === 'full')).toMatchObject({datapoint: 'STATE', op: 'eq', value: 'ARMED_FULL', condition: 'is equal to ARMED_FULL', resolved: false});
+        expect(rules.find((r) => r.id === 'not-ready')).toMatchObject({datapoint: 'READY', op: 'false', for_s: 600, condition: 'is false for 10 min', label: 'Not ready: {OPEN_SENSORS} sensors open'});
         expect(m.areaDevice('haus')).toBe('area-haus:1');
+        // a word of the page never breaks a placeholder: no bar, brace or equals sign in it
+        for (const r of rules) for (const ph of r.label.match(/\{[^}]*\}/g) ?? []) expect(ph, r.id).toMatch(/^\{[A-Z_]+(\|[^|{}=]*=[^|{}=]*)*\}$/);
+        // the link Notify's form takes: the datapoint, the condition, the text, the name, the delivery
+        const haus = {key: 'haus', name: 'Haus'};
+        const q = new URLSearchParams(m.notifyQuery(rules[0]!, haus));
+        expect(Object.fromEntries(q)).toEqual({interface: 'Alarm', address: 'area-haus:1', key: 'ALARM', op: 'true', label: rules[0]!.label, link: '/nav/alarm', name: 'Haus: Alarm', priority: 'high', resolved: '1', every_time: '1', ignore_quiet: '1'});
+        const full = new URLSearchParams(m.notifyQuery(rules.find((r) => r.id === 'full')!, haus));
+        expect(Object.fromEntries(full)).toEqual({interface: 'Alarm', address: 'area-haus:1', key: 'STATE', op: 'eq', value: 'ARMED_FULL', label: 'Armed: full protection', link: '/nav/alarm', name: 'Haus: Full protection', priority: 'normal', resolved: '0', every_time: '1'});
+        expect(new URLSearchParams(m.notifyQuery(rules.find((r) => r.id === 'not-ready')!, haus)).get('for_s')).toBe('600');
+        expect(new URLSearchParams(m.notifyQuery(rules[0]!, {key: 'x', name: 'N'.repeat(80)})).get('name')).toHaveLength(64);
+        expect(m.notifyLink(rules[0]!, haus)).toBe('/addons/notify/#rule-new?' + q.toString());
+        // which Notify takes a rule from a link
+        expect(m.notifySupports('0.2.0')).toBe(true);
+        expect(m.notifySupports('0.2.1')).toBe(true);
+        expect(m.notifySupports('1.0.0-beta.1')).toBe(true);
+        expect(m.notifySupports('0.10.0')).toBe(true);
+        expect(m.notifySupports('0.1.0')).toBe(false);
+        expect(m.notifySupports('0.1.9')).toBe(false);
+        expect(m.notifySupports('0.0.0-lab.867249d')).toBe(true);
+        expect(m.notifySupports('dev')).toBeUndefined();
+        expect(m.notifySupports(undefined)).toBeUndefined();
+        // the hand-over: inside the system's shell the rule goes into the session storage and
+        // the shell shows Notify; on the page by itself, or in a frame of another site, the link
+        const store = new Map<string, string>();
+        const storage = {setItem: (k: string, v: string) => void store.set(k, v)} as unknown as Storage;
+        const here = {origin: 'https://ccu'} as Location;
+        let went = '';
+        const shell = {location: {origin: 'https://ccu', assign: (u: string) => void (went = u)}} as unknown as Window;
+        const framed = {top: shell, self: {} as Window & typeof globalThis, sessionStorage: storage, location: here};
+        expect(m.handOver('a=1', framed)).toBe(true);
+        expect(store.get('notify.rule-new')).toBe('?a=1');
+        expect(went).toBe('/nav/notify');
+        const alone = {} as Window & typeof globalThis;
+        expect(m.handOver('a=1', {top: alone, self: alone, sessionStorage: storage, location: here})).toBe(false);
+        expect(m.handOver('a=1', {top: null as unknown as Window, self: alone, sessionStorage: storage, location: here})).toBe(false);
+        const foreign = {location: {origin: 'https://ha.example', assign: () => void (went = 'foreign')}} as unknown as Window;
+        expect(m.handOver('a=1', {top: foreign, self: alone, sessionStorage: storage, location: here})).toBe(false);
+        const closed = {get location(): Location { throw new Error('cross-origin'); }} as unknown as Window;
+        expect(m.handOver('a=1', {top: closed, self: alone, sessionStorage: storage, location: here})).toBe(false);
+        expect(went).toBe('/nav/notify');
         // the switches of a sensor and of an output, as the lists name them
         expect(m.sensorOptions({datapoint: 'a/b:1/C', name: '', kind: 'door', levels: [], entry_delay: true, always: true, may_be_open: true, silent: true, active: []}, t)).toEqual(['entry delay', 'always active', 'may be open', 'silent']);
         expect(m.sensorOptions({datapoint: 'a/b:1/C', name: '', kind: 'door', levels: [], entry_delay: false, always: false, may_be_open: false, silent: false, active: []}, t)).toEqual([]);

@@ -104,25 +104,100 @@ test('a system has at most eight areas', async ({page}) => {
     expect(fit.page).toBe(fit.window);
 });
 
-// Messages are the addon Notify's: the page says whether it is installed, and then which rules
-// make messages of an area's datapoints. (The second daemon of the configuration runs as if
-// Notify were installed.)
+// Messages are the addon Notify's: the page says whether it is installed, and then offers the
+// rules that make messages of an area's datapoints - each a link that opens Notify's rule form
+// with the rule filled in. (The second daemon of the configuration runs as if Notify were
+// installed; Notify itself is not there, the test answers in its place.)
+const NOTIFY_BASE = 'http://127.0.0.1:18312/addons/alarm/';
+const WRITE = {'X-CCU-Addon-Request': '1', 'Content-Type': 'application/json'};
+
+async function notifyArea(name: string) {
+    const res = await fetch(`${NOTIFY_BASE}api/v1/areas`, {method: 'POST', headers: WRITE, body: JSON.stringify({area: {name, exit_delay: {perimeter: 0, full: 30}, entry_delay: 30, alarm_duration: 180, light_duration: 3600, alarms_per_arming: 3, sensors: [], outputs: []}})});
+    expect(res.ok).toBeTruthy();
+}
+
+async function dropNotifyArea(key: string) {
+    await fetch(`${NOTIFY_BASE}api/v1/areas/${key}`, {method: 'DELETE', headers: WRITE});
+}
+
 test('the page says how an alarm becomes a message, with and without the addon that sends them', async ({page}) => {
     await page.goto('./#/areas');
     await expect(page.getByTestId('notify-missing')).toContainText('sends no messages itself');
     await expect(page.getByTestId('notify-rules')).toHaveCount(0);
     await expect(page.getByTestId('help-notifications')).toHaveAttribute('href', 'docs/en/#notifications');
 
-    const base = 'http://127.0.0.1:18312/addons/alarm/';
-    await fetch(`${base}api/v1/areas`, {method: 'POST', headers: {'X-CCU-Addon-Request': '1', 'Content-Type': 'application/json'}, body: JSON.stringify({area: {name: 'Werkstatt', exit_delay: {perimeter: 0, full: 30}, entry_delay: 30, alarm_duration: 180, light_duration: 3600, alarms_per_arming: 3, sensors: [], outputs: []}})});
-    await page.goto(`${base}#/areas`);
+    // Notify installed, no area yet: nothing to offer
+    await page.goto(`${NOTIFY_BASE}#/areas`);
     await expect(page.getByTestId('notify-installed')).toContainText('Notify is installed');
-    await expect(page.getByTestId('notify-open')).toHaveAttribute('href', '/nav/notify');
-    await expect(page.getByTestId('notify-device-werkstatt')).toHaveText('area-werkstatt:1');
-    await expect(page.getByTestId('notify-rule-alarm')).toContainText('ALARM_SENSOR');
-    await expect(page.getByTestId('notify-rule-full')).toContainText('is equal to 3');
-    await expect(page.getByTestId('notify-rules').locator('tbody tr')).toHaveCount(8);
-    // nothing reaches out of the window, at a phone's width either
-    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
-    await fetch(`${base}api/v1/areas/werkstatt`, {method: 'DELETE', headers: {'X-CCU-Addon-Request': '1'}});
+    await expect(page.getByTestId('notify-no-area')).toBeVisible();
+    await expect(page.getByTestId('notify-rules')).toHaveCount(0);
+
+    await notifyArea('Werkstatt');
+    try {
+        await page.reload();
+        await expect(page.getByTestId('notify-open')).toHaveAttribute('href', '/nav/notify');
+        await expect(page.getByTestId('notify-rules').locator('li')).toHaveCount(8);
+        await expect(page.getByTestId('notify-rule-alarm')).toContainText('area-werkstatt:1 ALARM is true · priority high · also says when it is over · during the quiet hours too');
+        await expect(page.getByTestId('notify-rule-full')).toContainText('STATE is equal to ARMED_FULL · priority normal');
+        // one area: nothing to choose
+        await expect(page.getByTestId('notify-area')).toHaveCount(0);
+        await expect(page.getByTestId('notify-old')).toHaveCount(0);
+        // the button is the link Notify's form takes
+        const href = (await page.getByTestId('notify-setup-alarm').getAttribute('href'))!;
+        expect(href.startsWith('/addons/notify/#rule-new?')).toBeTruthy();
+        const q = new URLSearchParams(href.slice(href.indexOf('?') + 1));
+        expect(Object.fromEntries(q)).toMatchObject({interface: 'Alarm', address: 'area-werkstatt:1', key: 'ALARM', op: 'true', name: 'Werkstatt: Alarm', priority: 'high', resolved: '1', every_time: '1', ignore_quiet: '1', link: '/nav/alarm'});
+        expect(q.get('label')).toBe('{ALARM_KIND|INTRUSION=Intrusion|TAMPER=Tamper|PANIC=Panic|HAZARD=Hazard|NONE=Alarm}: {ALARM_SENSOR|=no sensor named}');
+        // nothing reaches out of the window, at a phone's width either
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
+        // on the page by itself the click follows the link: Notify's page, the rule in its address
+        await page.route('**/addons/notify/**', (route) => route.fulfill({contentType: 'text/html', body: '<title>Notify</title>'}));
+        await page.getByTestId('notify-setup-panic').click();
+        await page.waitForURL(/\/addons\/notify\/#rule-new\?/);
+        const hash = new URLSearchParams(new URL(page.url()).hash.replace(/^#rule-new\?/, ''));
+        expect(Object.fromEntries(hash)).toMatchObject({address: 'area-werkstatt:1', key: 'ALARM_KIND', op: 'eq', value: 'PANIC', name: 'Werkstatt: Panic alarm'});
+        expect(await page.evaluate(() => sessionStorage.getItem('notify.rule-new'))).toBeNull();
+    } finally {
+        await dropNotifyArea('werkstatt');
+    }
+});
+
+test('inside the system\'s shell a rule is handed to Notify; a Notify that is too old is named', async ({page}) => {
+    await notifyArea('Werkstatt');
+    await notifyArea('Garage');
+    try {
+        // the shell: a page of the same origin that frames the addon, and its view of Notify
+        let version = '0.2.0';
+        await page.route('**/shell', (route) => route.fulfill({contentType: 'text/html', body: '<!doctype html><title>shell</title><body style="margin:0"><iframe src="/addons/alarm/#/areas" style="border:0;width:100vw;height:100vh"></iframe>'}));
+        await page.route('**/nav/notify', (route) => route.fulfill({contentType: 'text/html', body: '<title>Notify in the shell</title>'}));
+        await page.route('**/addons/notify/api/v1/health', (route) => route.fulfill({json: {ok: true, version, uptime_s: 1}}));
+        await page.goto('http://127.0.0.1:18312/shell');
+        const frame = page.frameLocator('iframe');
+        // two areas: the rules are for the one chosen
+        await expect(frame.getByTestId('notify-rule-alarm')).toContainText('area-garage:1');
+        await frame.getByTestId('notify-area').selectOption('werkstatt');
+        await expect(frame.getByTestId('notify-rule-alarm')).toContainText('area-werkstatt:1');
+        await frame.getByTestId('notify-setup-alarm').click();
+        // the shell shows Notify, the rule waits for it in the session storage
+        await page.waitForURL('**/nav/notify');
+        const handed = (await page.evaluate(() => sessionStorage.getItem('notify.rule-new')))!;
+        expect(handed.startsWith('?')).toBeTruthy();
+        expect(Object.fromEntries(new URLSearchParams(handed.slice(1)))).toMatchObject({interface: 'Alarm', address: 'area-werkstatt:1', key: 'ALARM', name: 'Werkstatt: Alarm', every_time: '1'});
+
+        // a Notify from before the rules by link: the page says so, the buttons keep their box
+        const box = () => page.getByTestId('notify-setup-alarm').evaluate((e) => [Math.round(e.getBoundingClientRect().width), Math.round(e.getBoundingClientRect().height)]);
+        await page.goto(`${NOTIFY_BASE}#/areas`);
+        await expect(page.getByTestId('notify-setup-alarm')).toHaveAttribute('href', /rule-new/);
+        const before = await box();
+        version = '0.1.0';
+        await page.reload();
+        await expect(page.getByTestId('notify-old')).toContainText('Notify 0.1.0 is installed. The buttons need Notify 0.2.0 or later');
+        await expect(page.getByTestId('notify-setup-alarm')).toBeDisabled();
+        await expect(page.getByTestId('notify-setup-alarm')).toHaveText('Set up in Notify');
+        expect(await box()).toEqual(before);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
+    } finally {
+        await dropNotifyArea('werkstatt');
+        await dropNotifyArea('garage');
+    }
 });
