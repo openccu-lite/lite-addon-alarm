@@ -436,12 +436,14 @@ describe('the log', () => {
         expect(rules.map((r) => r.id)).toEqual(['alarm', 'panic', 'tamper', 'full', 'perimeter', 'disarmed', 'not-ready', 'prealarm']);
         expect(rules.at(-1)).toMatchObject({datapoint: 'PREALARM', op: 'true', condition: 'is true', resolved: true, urgent: false});
         // an alarm says its kind in the page's words and the sensor, and is sent in the quiet hours too
-        expect(rules[0]).toMatchObject({datapoint: 'ALARM', op: 'true', priority: 'high', resolved: true, urgent: true, label: '{ALARM_KIND|INTRUSION=Intrusion|TAMPER=Tamper|PANIC=Panic|HAZARD=Hazard|NONE=Alarm}: {ALARM_SENSOR|=no sensor named}'});
+        expect(rules[0]).toMatchObject({datapoint: 'ALARM', op: 'true', priority: 'high', resolved: true, urgent: true, label: '{ALARM_KIND|NONE=Alarm|0=Alarm|INTRUSION=Intrusion|1=Intrusion|TAMPER=Tamper|2=Tamper|PANIC=Panic|3=Panic|HAZARD=Hazard|4=Hazard}: {ALARM_SENSOR|=no sensor named}'});
         expect(rules.find((r) => r.id === 'full')).toMatchObject({datapoint: 'STATE', op: 'eq', value: 'ARMED_FULL', condition: 'is equal to ARMED_FULL', resolved: false});
         expect(rules.find((r) => r.id === 'not-ready')).toMatchObject({datapoint: 'READY', op: 'false', for_s: 600, condition: 'is false for 10 min', label: 'Not ready: {OPEN_SENSORS} sensors open'});
         expect(m.areaDevice('haus')).toBe('area-haus:1');
         // a word of the page never breaks a placeholder: no bar, brace or equals sign in it
         for (const r of rules) for (const ph of r.label.match(/\{[^}]*\}/g) ?? []) expect(ph, r.id).toMatch(/^\{[A-Z_]+(\|[^|{}=]*=[^|{}=]*)*\}$/);
+        // and it fits what Notify takes as a rule's text
+        for (const r of rules) expect(r.label.length, r.id).toBeLessThanOrEqual(300);
         // the link Notify's form takes: the datapoint, the condition, the text, the name, the delivery
         const haus = {key: 'haus', name: 'Haus'};
         const q = new URLSearchParams(m.notifyQuery(rules[0]!, haus));

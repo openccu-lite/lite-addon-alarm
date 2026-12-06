@@ -147,7 +147,7 @@ test('the page says how an alarm becomes a message, with and without the addon t
         expect(href.startsWith('/addons/notify/#rule-new?')).toBeTruthy();
         const q = new URLSearchParams(href.slice(href.indexOf('?') + 1));
         expect(Object.fromEntries(q)).toMatchObject({interface: 'Alarm', address: 'area-werkstatt:1', key: 'ALARM', op: 'true', name: 'Werkstatt: Alarm', priority: 'high', resolved: '1', every_time: '1', ignore_quiet: '1', link: '/nav/alarm'});
-        expect(q.get('label')).toBe('{ALARM_KIND|INTRUSION=Intrusion|TAMPER=Tamper|PANIC=Panic|HAZARD=Hazard|NONE=Alarm}: {ALARM_SENSOR|=no sensor named}');
+        expect(q.get('label')).toBe('{ALARM_KIND|NONE=Alarm|0=Alarm|INTRUSION=Intrusion|1=Intrusion|TAMPER=Tamper|2=Tamper|PANIC=Panic|3=Panic|HAZARD=Hazard|4=Hazard}: {ALARM_SENSOR|=no sensor named}');
         // nothing reaches out of the window, at a phone's width either
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
         // on the page by itself the click follows the link: Notify's page, the rule in its address

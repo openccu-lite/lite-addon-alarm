@@ -1125,7 +1125,10 @@ export interface NotifyRule {
 /** The rules the page offers, most wanted first. Each is one datapoint rule in Notify. */
 export function notifyRules(t: T): NotifyRule[] {
     const sensor = `{ALARM_SENSOR|=${t('no sensor named')}}`;
-    const kinds = `{ALARM_KIND|INTRUSION=${t('Intrusion')}|TAMPER=${t('Tamper')}|PANIC=${t('Panic')}|HAZARD=${t('Hazard')}|NONE=${t('Alarm')}}`;
+    // the kind by its list entry's name, and by its number: right after a restart of the system
+    // Notify may not have read the list yet and says the number
+    const words = [t('Alarm'), t('Intrusion'), t('Tamper'), t('Panic'), t('Hazard')];
+    const kinds = `{ALARM_KIND|${['NONE', 'INTRUSION', 'TAMPER', 'PANIC', 'HAZARD'].map((name, n) => `${name}=${words[n]}|${n}=${words[n]}`).join('|')}}`;
     const alarm = {priority: 'high', resolved: true, urgent: true} as const;
     const state = {priority: 'normal', resolved: false, urgent: false} as const;
     return [
