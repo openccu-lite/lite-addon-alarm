@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0-dev.4] - 2026-12-06
+
+- **Notifications with one click:** when the addon Notify is installed, the Areas page offers the
+  rules that make messages of an area ready-made - an alarm with its kind and the sensor that raised
+  it ("Intrusion: front door"), a panic or a tamper alarm only, armed at either level, disarmed, a
+  window left open for ten minutes, a pre-alarm. **Set up in Notify** opens the rule in Notify with
+  everything filled in; there you only choose the channels and save. With several areas you choose
+  which one the rules are for. The alarm rules are sent during Notify's quiet hours too, every rule
+  reports every time, and a message leads back to the alarm system. Needs Notify 0.2.0 or later; the
+  page names an older one.
+
 ## [1.0.0-dev.3] - 2026-12-01
 
 - **A client that retries a refused command no longer fills the alarm log:** the same refusal
