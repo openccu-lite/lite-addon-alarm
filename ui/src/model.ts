@@ -1157,13 +1157,13 @@ export function notifyRules(t: T): NotifyRule[] {
 
 /** Notify's page, and the view of the system's shell that shows it. */
 export const NOTIFY_PAGE = '/addons/notify/';
-export const NOTIFY_NAV = '/nav/notify';
+export const NOTIFY_NAV = '/nav/notify/';
 /** Where a page inside the shell leaves a rule for Notify: the shell gives a frame no hash. */
 export const NOTIFY_HANDOVER = 'notify.rule-new';
 /** The first version of Notify that takes a rule made ready by a link. */
 export const NOTIFY_MIN = '0.2.0';
 /** Where the messages of an area's rules lead: the alarm system in the system's shell. */
-export const ALARM_NAV = '/nav/alarm';
+export const ALARM_NAV = '/nav/alarm/';
 
 /**
  * A rule for an area as Notify's link takes it (`#rule-new?…`): the datapoint, the condition,

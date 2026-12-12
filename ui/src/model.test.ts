@@ -447,9 +447,9 @@ describe('the log', () => {
         // the link Notify's form takes: the datapoint, the condition, the text, the name, the delivery
         const haus = {key: 'haus', name: 'Haus'};
         const q = new URLSearchParams(m.notifyQuery(rules[0]!, haus));
-        expect(Object.fromEntries(q)).toEqual({interface: 'Alarm', address: 'area-haus:1', key: 'ALARM', op: 'true', label: rules[0]!.label, link: '/nav/alarm', name: 'Haus: Alarm', priority: 'high', resolved: '1', every_time: '1', ignore_quiet: '1'});
+        expect(Object.fromEntries(q)).toEqual({interface: 'Alarm', address: 'area-haus:1', key: 'ALARM', op: 'true', label: rules[0]!.label, link: '/nav/alarm/', name: 'Haus: Alarm', priority: 'high', resolved: '1', every_time: '1', ignore_quiet: '1'});
         const full = new URLSearchParams(m.notifyQuery(rules.find((r) => r.id === 'full')!, haus));
-        expect(Object.fromEntries(full)).toEqual({interface: 'Alarm', address: 'area-haus:1', key: 'STATE', op: 'eq', value: 'ARMED_FULL', label: 'Armed: full protection', link: '/nav/alarm', name: 'Haus: Full protection', priority: 'normal', resolved: '0', every_time: '1'});
+        expect(Object.fromEntries(full)).toEqual({interface: 'Alarm', address: 'area-haus:1', key: 'STATE', op: 'eq', value: 'ARMED_FULL', label: 'Armed: full protection', link: '/nav/alarm/', name: 'Haus: Full protection', priority: 'normal', resolved: '0', every_time: '1'});
         expect(new URLSearchParams(m.notifyQuery(rules.find((r) => r.id === 'not-ready')!, haus)).get('for_s')).toBe('600');
         expect(new URLSearchParams(m.notifyQuery(rules[0]!, {key: 'x', name: 'N'.repeat(80)})).get('name')).toHaveLength(64);
         expect(m.notifyLink(rules[0]!, haus)).toBe('/addons/notify/#rule-new?' + q.toString());
@@ -473,7 +473,7 @@ describe('the log', () => {
         const framed = {top: shell, self: {} as Window & typeof globalThis, sessionStorage: storage, location: here};
         expect(m.handOver('a=1', framed)).toBe(true);
         expect(store.get('notify.rule-new')).toBe('?a=1');
-        expect(went).toBe('/nav/notify');
+        expect(went).toBe('/nav/notify/');
         const alone = {} as Window & typeof globalThis;
         expect(m.handOver('a=1', {top: alone, self: alone, sessionStorage: storage, location: here})).toBe(false);
         expect(m.handOver('a=1', {top: null as unknown as Window, self: alone, sessionStorage: storage, location: here})).toBe(false);
@@ -481,7 +481,7 @@ describe('the log', () => {
         expect(m.handOver('a=1', {top: foreign, self: alone, sessionStorage: storage, location: here})).toBe(false);
         const closed = {get location(): Location { throw new Error('cross-origin'); }} as unknown as Window;
         expect(m.handOver('a=1', {top: closed, self: alone, sessionStorage: storage, location: here})).toBe(false);
-        expect(went).toBe('/nav/notify');
+        expect(went).toBe('/nav/notify/');
         // the switches of a sensor and of an output, as the lists name them
         expect(m.sensorOptions({datapoint: 'a/b:1/C', name: '', kind: 'door', levels: [], entry_delay: true, always: true, may_be_open: true, silent: true, active: []}, t)).toEqual(['entry delay', 'always active', 'may be open', 'silent']);
         expect(m.sensorOptions({datapoint: 'a/b:1/C', name: '', kind: 'door', levels: [], entry_delay: false, always: false, may_be_open: false, silent: false, active: []}, t)).toEqual([]);

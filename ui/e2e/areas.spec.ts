@@ -135,7 +135,7 @@ test('the page says how an alarm becomes a message, with and without the addon t
     await notifyArea('Werkstatt');
     try {
         await page.reload();
-        await expect(page.getByTestId('notify-open')).toHaveAttribute('href', '/nav/notify');
+        await expect(page.getByTestId('notify-open')).toHaveAttribute('href', '/nav/notify/');
         await expect(page.getByTestId('notify-rules').locator('li')).toHaveCount(8);
         await expect(page.getByTestId('notify-rule-alarm')).toContainText('area-werkstatt:1 ALARM is true · priority high · also says when it is over · during the quiet hours too');
         await expect(page.getByTestId('notify-rule-full')).toContainText('STATE is equal to ARMED_FULL · priority normal');
@@ -146,7 +146,7 @@ test('the page says how an alarm becomes a message, with and without the addon t
         const href = (await page.getByTestId('notify-setup-alarm').getAttribute('href'))!;
         expect(href.startsWith('/addons/notify/#rule-new?')).toBeTruthy();
         const q = new URLSearchParams(href.slice(href.indexOf('?') + 1));
-        expect(Object.fromEntries(q)).toMatchObject({interface: 'Alarm', address: 'area-werkstatt:1', key: 'ALARM', op: 'true', name: 'Werkstatt: Alarm', priority: 'high', resolved: '1', every_time: '1', ignore_quiet: '1', link: '/nav/alarm'});
+        expect(Object.fromEntries(q)).toMatchObject({interface: 'Alarm', address: 'area-werkstatt:1', key: 'ALARM', op: 'true', name: 'Werkstatt: Alarm', priority: 'high', resolved: '1', every_time: '1', ignore_quiet: '1', link: '/nav/alarm/'});
         expect(q.get('label')).toBe('{ALARM_KIND|NONE=Alarm|0=Alarm|INTRUSION=Intrusion|1=Intrusion|TAMPER=Tamper|2=Tamper|PANIC=Panic|3=Panic|HAZARD=Hazard|4=Hazard}: {ALARM_SENSOR|=no sensor named}');
         // nothing reaches out of the window, at a phone's width either
         expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(page.viewportSize()!.width);
@@ -169,7 +169,7 @@ test('inside the system\'s shell a rule is handed to Notify; a Notify that is to
         // the shell: a page of the same origin that frames the addon, and its view of Notify
         let version = '0.2.0';
         await page.route('**/shell', (route) => route.fulfill({contentType: 'text/html', body: '<!doctype html><title>shell</title><body style="margin:0"><iframe src="/addons/alarm/#/areas" style="border:0;width:100vw;height:100vh"></iframe>'}));
-        await page.route('**/nav/notify', (route) => route.fulfill({contentType: 'text/html', body: '<title>Notify in the shell</title>'}));
+        await page.route('**/nav/notify/', (route) => route.fulfill({contentType: 'text/html', body: '<title>Notify in the shell</title>'}));
         await page.route('**/addons/notify/api/v1/health', (route) => route.fulfill({json: {ok: true, version, uptime_s: 1}}));
         await page.goto('http://127.0.0.1:18312/shell');
         const frame = page.frameLocator('iframe');
@@ -179,7 +179,7 @@ test('inside the system\'s shell a rule is handed to Notify; a Notify that is to
         await expect(frame.getByTestId('notify-rule-alarm')).toContainText('area-werkstatt:1');
         await frame.getByTestId('notify-setup-alarm').click();
         // the shell shows Notify, the rule waits for it in the session storage
-        await page.waitForURL('**/nav/notify');
+        await page.waitForURL('**/nav/notify/');
         const handed = (await page.evaluate(() => sessionStorage.getItem('notify.rule-new')))!;
         expect(handed.startsWith('?')).toBeTruthy();
         expect(Object.fromEntries(new URLSearchParams(handed.slice(1)))).toMatchObject({interface: 'Alarm', address: 'area-werkstatt:1', key: 'ALARM', name: 'Werkstatt: Alarm', every_time: '1'});
